@@ -1,0 +1,760 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © Sonarlab - Combined with Previous Day Session Highs & Lows
+
+//@version=5
+indicator("Combined Liquidity & Session Levels", shorttitle="Liq & Sessions", overlay=true)
+
+// ===============================================
+// SESSION SETTINGS
+// ===============================================
+show_tokyo = input.bool(true, "Show Tokyo Session", group="Session Settings")
+show_london = input.bool(true, "Show London Session", group="Session Settings")
+show_ny = input.bool(true, "Show New York Session", group="Session Settings")
+
+tokyo_session = "0000-0900"
+london_session = "0800-1600"
+ny_session = "1300-2200"
+
+tokyo_high_color  = input.color(color.red,    "Tokyo High",  group="Session Colors")
+tokyo_low_color   = input.color(color.blue,   "Tokyo Low",   group="Session Colors")
+london_high_color = input.color(color.blue,   "London High", group="Session Colors")
+london_low_color  = input.color(color.green,  "London Low",  group="Session Colors")
+ny_high_color     = input.color(color.orange, "NY High",     group="Session Colors")
+ny_low_color      = input.color(color.yellow, "NY Low",      group="Session Colors")
+
+session_line_width = input.int(2, "Session Line Width", minval=1, maxval=5, group="Session Settings")
+label_offset = input.float(0.1, "Label Offset", group="Session Settings")
+
+// ===============================================
+// LIQUIDITY LEVELS SETTINGS
+// ===============================================
+_tfSettings = "Liquidity TimeFrame Settings"
+currentTF  = input.bool(true, title = "Liquidity Levels", group=_tfSettings)
+htf30mBool  = input.bool(false, title = "30m Timeframe",inline="1", group=_tfSettings)
+htf1hBool  = input.bool(false, title = "1H Timeframe",inline="2", group=_tfSettings)
+htf4hBool  = input.bool(true, title = "4H Timeframe",inline="3", group=_tfSettings)
+
+_lvlsGrp = "Liquidity Levels"
+leftBars  = input.int(15, title = "Left Bars", group=_lvlsGrp, tooltip="Set the lookback point for what determines a Liquidity Level")
+rightBars  = input.int(5, title = "Right Bars", group=_lvlsGrp, tooltip="Set the number of bars to confirm a Liquidity Level")
+
+_removeGrp = "Mitigation Settings"
+removeMitigated  = input.bool(true, title = "Remove When Hit", inline="1", group=_removeGrp)
+mitiOptions  = input.string("Remove", title = "    ",  inline="1", options=["Remove", "Show"], group=_removeGrp, tooltip="Remove: Lines stop extending at hit point with original color.\nShow: Lines stop extending at hit point with faded color.")
+_candleType  = input.string("Wick", title = "Candle type", options=["Close", "Wick"], group=_removeGrp, tooltip="Wick: Any wick touch removes the level.\nClose: Only candle close past the level removes it.")
+
+_displayStyleGrp = "Display Styles"
+displayStyle  = input.string("Lines", title = "Display Style", options=["Lines", "Boxes"], group=_displayStyleGrp, tooltip="Choose how Liquidity Levels are displayed on the chart")
+extentionOptions  = input.string("Current", title = "Extention Options", options=["Short", "Current", "Max"], group=_displayStyleGrp, tooltip="Choose how Liquidity Levels are extended on the chart")
+extentionMax = extentionOptions=="Max" ? true : false
+extentionCurrent = extentionOptions=="Current" ? true : false
+displayLimit  = input.int(5, title = "Display Limit", group=_displayStyleGrp, tooltip="")
+showLabels = input.bool(true, title = "Show Timeframe Labels", group=_displayStyleGrp, tooltip="Show labels indicating which timeframe each liquidity level belongs to")
+
+_styleGrp = "Liquidity Line Styles and Colors"
+_highLineStyle  = input.string("Solid", title = "High Line Style", options=["Solid", "Dashed", "Dotted"], group=_styleGrp)
+highLineStyle = _highLineStyle=="Solid" ? line.style_solid : _highLineStyle=="Dashed" ? line.style_dashed : line.style_dotted
+_lowLineStyle  = input.string("Solid", title = "Low Line Style", options=["Solid", "Dashed", "Dotted"], group=_styleGrp)
+lowLineStyle = _lowLineStyle=="Solid" ? line.style_solid : _lowLineStyle=="Dashed" ? line.style_dashed : line.style_dotted
+lineWidth  = input.int(1, title = "Line Width", group=_styleGrp, tooltip="")
+
+highLineColor = input.color(#1f4ef5, "High Line   ", group = _styleGrp, inline = "1")
+lowLineColor = input.color(#fd441c, "Low Line", group = _styleGrp, inline = "1")
+highBoxBgColor = input.color(color.new(#1f4ef5, 80), "High Box Bg ", group = _styleGrp, inline = "2")
+highBoxBorderColor = input.color(color.new(#1f4ef5, 80), "Box Border", group = _styleGrp, inline = "2")
+lowBoxBgColor = input.color(color.new(#fd441c, 80), "Low Box Bg  ", group = _styleGrp, inline = "3")
+lowBoxBorderColor = input.color(color.new(#fd441c, 80), "Box Border", group = _styleGrp, inline = "3")
+
+_styleGrp30m = "30m Liquidity Styles and Colors"
+_highLineStyle30m  = input.string("Solid", title = "High Line 30m", options=["Solid", "Dashed", "Dotted"], group=_styleGrp30m)
+highLineStyle30m = _highLineStyle30m=="Solid" ? line.style_solid : _highLineStyle30m=="Dashed" ? line.style_dashed : line.style_dotted
+_lowLineStyle30m  = input.string("Solid", title = "Low Line 30m", options=["Solid", "Dashed", "Dotted"], group=_styleGrp30m)
+lowLineStyle30m = _lowLineStyle30m=="Solid" ? line.style_solid : _lowLineStyle30m=="Dashed" ? line.style_dashed : line.style_dotted
+lineWidth30m  = input.int(1, title = "Line Width 30m", group=_styleGrp30m, tooltip="")
+
+highLineColor30m = input.color(#4c9650, "High Line   ", group = _styleGrp30m, inline = "1")
+lowLineColor30m = input.color(#fd1c49, "Low Line", group = _styleGrp30m, inline = "1")
+highBoxBgColor30m = input.color(color.new(#4c9650, 80), "High Box Bg ", group = _styleGrp30m, inline = "2")
+highBoxBorderColor30m = input.color(color.new(#4c9650, 80), "Box Border", group = _styleGrp30m, inline = "2")
+lowBoxBgColor30m = input.color(color.new(#fd1c49, 80), "Low Box Bg  ", group = _styleGrp30m, inline = "3")
+lowBoxBorderColor30m = input.color(color.new(#fd1c49, 80), "Box Border", group = _styleGrp30m, inline = "3")
+
+_styleGrp1h = "1H Liquidity Styles and Colors"
+_highLineStyle1h  = input.string("Solid", title = "High Line 1H", options=["Solid", "Dashed", "Dotted"], group=_styleGrp1h)
+highLineStyle1h = _highLineStyle1h=="Solid" ? line.style_solid : _highLineStyle1h=="Dashed" ? line.style_dashed : line.style_dotted
+_lowLineStyle1h  = input.string("Solid", title = "Low Line 1H", options=["Solid", "Dashed", "Dotted"], group=_styleGrp1h)
+lowLineStyle1h = _lowLineStyle1h=="Solid" ? line.style_solid : _lowLineStyle1h=="Dashed" ? line.style_dashed : line.style_dotted
+lineWidth1h  = input.int(1, title = "Line Width 1H", group=_styleGrp1h, tooltip="")
+
+highLineColor1h = input.color(#9c27b0, "High Line   ", group = _styleGrp1h, inline = "1")
+lowLineColor1h = input.color(#ff5722, "Low Line", group = _styleGrp1h, inline = "1")
+highBoxBgColor1h = input.color(color.new(#9c27b0, 80), "High Box Bg ", group = _styleGrp1h, inline = "2")
+highBoxBorderColor1h = input.color(color.new(#9c27b0, 80), "Box Border", group = _styleGrp1h, inline = "2")
+lowBoxBgColor1h = input.color(color.new(#ff5722, 80), "Low Box Bg  ", group = _styleGrp1h, inline = "3")
+lowBoxBorderColor1h = input.color(color.new(#ff5722, 80), "Box Border", group = _styleGrp1h, inline = "3")
+
+_styleGrp4h = "4H Liquidity Styles and Colors"
+_highLineStyle4h  = input.string("Solid", title = "High Line 4H", options=["Solid", "Dashed", "Dotted"], group=_styleGrp4h)
+highLineStyle4h = _highLineStyle4h=="Solid" ? line.style_solid : _highLineStyle4h=="Dashed" ? line.style_dashed : line.style_dotted
+_lowLineStyle4h  = input.string("Solid", title = "Low Line 4H", options=["Solid", "Dashed", "Dotted"], group=_styleGrp4h)
+lowLineStyle4h = _lowLineStyle4h=="Solid" ? line.style_solid : _lowLineStyle4h=="Dashed" ? line.style_dashed : line.style_dotted
+lineWidth4h  = input.int(3, title = "Line Width 4H", group=_styleGrp4h, tooltip="")
+
+highLineColor4h = input.color(#ff6600, "High Line   ", group = _styleGrp4h, inline = "1")
+lowLineColor4h = input.color(#00ccff, "Low Line", group = _styleGrp4h, inline = "1")
+highBoxBgColor4h = input.color(color.new(#ff6600, 80), "High Box Bg ", group = _styleGrp4h, inline = "2")
+highBoxBorderColor4h = input.color(color.new(#ff6600, 80), "Box Border", group = _styleGrp4h, inline = "2")
+lowBoxBgColor4h = input.color(color.new(#00ccff, 80), "Low Box Bg  ", group = _styleGrp4h, inline = "3")
+lowBoxBorderColor4h = input.color(color.new(#00ccff, 80), "Box Border", group = _styleGrp4h, inline = "3")
+
+// Alerts
+alertNewHigh = input.bool(true, title = "New High", inline="1", group="Alerts")
+alertNewHighTxt = input.string("Break out!", title="", inline="1", group="Alerts")
+
+alertNewLow  = input.bool(true, title = "New Low", inline="2", group="Alerts")
+alertNewLowTxt = input.string("Break down!", title="", inline="2", group="Alerts")
+
+alertNew30mHigh  = input.bool(true, title = "New 30m High", inline="3", group="Alerts")
+alertNew30mHighTxt = input.string("30m Break out!", title="", inline="3", group="Alerts")
+
+alertNew30mLow  = input.bool(true, title = "New 30m Low", inline="4", group="Alerts")
+alertNew30mLowTxt = input.string("30m Break down!", title="", inline="4", group="Alerts")
+
+alertNew1hHigh  = input.bool(true, title = "New 1H High", inline="5", group="Alerts")
+alertNew1hHighTxt = input.string("1H Break out!", title="", inline="5", group="Alerts")
+
+alertNew1hLow  = input.bool(true, title = "New 1H Low", inline="6", group="Alerts")
+alertNew1hLowTxt = input.string("1H Break down!", title="", inline="6", group="Alerts")
+
+alertNew4hHigh  = input.bool(true, title = "New 4H High", inline="7", group="Alerts")
+alertNew4hHighTxt = input.string("4H Break out!", title="", inline="7", group="Alerts")
+
+alertNew4hLow  = input.bool(true, title = "New 4H Low", inline="8", group="Alerts")
+alertNew4hLowTxt = input.string("4H Break down!", title="", inline="8", group="Alerts")
+
+// ===============================================
+// SESSION FUNCTIONS AND VARIABLES
+// ===============================================
+in_session(session_time) =>
+    not na(time(timeframe.period, session_time + ":1234567", "GMT"))
+
+new_day = ta.change(time("D"))
+
+var float tokyo_prev_high = na
+var float tokyo_prev_low = na
+var float london_prev_high = na
+var float london_prev_low = na
+var float ny_prev_high = na
+var float ny_prev_low = na
+
+var float tokyo_current_high = na
+var float tokyo_current_low = na
+var float london_current_high = na
+var float london_current_low = na
+var float ny_current_high = na
+var float ny_current_low = na
+
+var bool tokyo_session_started = false
+var bool london_session_started = false
+var bool ny_session_started = false
+
+var line tokyo_high_line = na
+var line tokyo_low_line = na
+var line london_high_line = na
+var line london_low_line = na
+var line ny_high_line = na
+var line ny_low_line = na
+
+var label tokyo_high_label = na
+var label tokyo_low_label = na
+var label london_high_label = na
+var label london_low_label = na
+var label ny_high_label = na
+var label ny_low_label = na
+
+var bool tokyo_high_touched = false
+var bool tokyo_low_touched = false
+var bool london_high_touched = false
+var bool london_low_touched = false
+var bool ny_high_touched = false
+var bool ny_low_touched = false
+
+if new_day != 0
+    tokyo_high_touched := false
+    tokyo_low_touched := false
+    london_high_touched := false
+    london_low_touched := false
+    ny_high_touched := false
+    ny_low_touched := false
+
+// ===============================================
+// LIQUIDITY LEVELS FUNCTIONS
+// ===============================================
+tf_multi(tf) =>
+    ts = timeframe.in_seconds("")
+    htfs = timeframe.in_seconds(tf)
+    htfs/ts
+
+display_limit_line(_array) =>
+    if array.size(_array) > displayLimit/2
+        a = array.shift(_array)
+        line.delete(a)
+
+display_limit_box(_array) =>
+    if array.size(_array) > displayLimit/2
+        a = array.shift(_array)
+        box.delete(a)
+
+remove_mitigated_lines(_array, _hl) =>
+    m = false
+    if array.size(_array) > 0 and removeMitigated        
+        for i = array.size(_array) - 1 to 0 by 1
+            l = array.get(_array, i)
+            hh = _candleType == "Close" ? close : high
+            ll = _candleType == "Close" ? close : low
+            if _hl == "High" and hh >= line.get_y1(l)
+                array.remove(_array, i)
+                if mitiOptions == "Show"
+                    // Create a stopped line that ends at the current bar
+                    line.new(line.get_x1(l), line.get_y1(l), time, line.get_y1(l), xloc=xloc.bar_time, color = color.new(highLineColor, 70), extend=extend.none)
+                else
+                    // Create a stopped line that ends at the current bar with original color
+                    line.new(line.get_x1(l), line.get_y1(l), time, line.get_y1(l), xloc=xloc.bar_time, color = highLineColor, extend=extend.none)
+                line.delete(l)
+                m := true
+            if _hl == "Low" and ll <= line.get_y1(l)
+                array.remove(_array, i)
+                if mitiOptions == "Show"
+                    // Create a stopped line that ends at the current bar
+                    line.new(line.get_x1(l), line.get_y1(l), time, line.get_y1(l), xloc=xloc.bar_time, color = color.new(lowLineColor, 70), extend=extend.none)
+                else
+                    // Create a stopped line that ends at the current bar with original color
+                    line.new(line.get_x1(l), line.get_y1(l), time, line.get_y1(l), xloc=xloc.bar_time, color = lowLineColor, extend=extend.none)
+                line.delete(l) 
+                m := true  
+    display_limit_line(_array) 
+    m
+
+remove_mitigated_boxes(_array, _hl) =>
+    m = false
+    if array.size(_array) > 0 and removeMitigated
+        for i = array.size(_array) - 1 to 0 by 1
+            l = array.get(_array, i)
+            hh = _candleType == "Close" ? close : high
+            ll = _candleType == "Close" ? close : low
+            if _hl == "High" and hh >= box.get_top(l)
+                array.remove(_array, i)
+                if mitiOptions == "Show"
+                    // Create a stopped box that ends at the current bar
+                    box.new(box.get_left(l), box.get_top(l), time, box.get_bottom(l), xloc=xloc.bar_time, bgcolor = color.new(highBoxBgColor, 90), border_color = color.new(highBoxBorderColor, 90), border_style = highLineStyle, extend=extend.none)
+                else
+                    // Create a stopped box that ends at the current bar with original color
+                    box.new(box.get_left(l), box.get_top(l), time, box.get_bottom(l), xloc=xloc.bar_time, bgcolor = highBoxBgColor, border_color = highBoxBorderColor, border_style = highLineStyle, extend=extend.none)
+                box.delete(l)
+                m := true
+            if _hl == "Low" and ll <= box.get_bottom(l)
+                array.remove(_array, i)
+                if mitiOptions == "Show"
+                    // Create a stopped box that ends at the current bar
+                    box.new(box.get_left(l), box.get_top(l), time, box.get_bottom(l), xloc=xloc.bar_time, bgcolor = color.new(lowBoxBgColor, 90), border_color = color.new(lowBoxBorderColor, 90), border_style = lowLineStyle, extend=extend.none)
+                else
+                    // Create a stopped box that ends at the current bar with original color
+                    box.new(box.get_left(l), box.get_top(l), time, box.get_bottom(l), xloc=xloc.bar_time, bgcolor = lowBoxBgColor, border_color = lowBoxBorderColor, border_style = lowLineStyle, extend=extend.none)
+                box.delete(l)
+                m := true
+    display_limit_box(_array) 
+    m
+
+extend_line_to_current(lineArray) =>
+    if array.size(lineArray) > 0
+        for i = array.size(lineArray) - 1 to 0 by 1
+            l = array.get(lineArray, i)
+            timeExt = time + ((time[1]-time[2])*20)
+            line.set_x2(l, timeExt)
+
+extend_box_to_current(boxArray) =>
+    if array.size(boxArray) > 0
+        for i = array.size(boxArray) - 1 to 0 by 1
+            b = array.get(boxArray, i)
+            timeExt = time + ((time[1]-time[2])*20)
+            box.set_right(b, timeExt)
+
+display_limit_label(_array) =>
+    if array.size(_array) > displayLimit/2
+        a = array.shift(_array)
+        label.delete(a)
+
+remove_mitigated_labels(_array, _lineArray, _hl) =>
+    if array.size(_array) > 0 and array.size(_lineArray) > 0 and removeMitigated
+        for i = array.size(_array) - 1 to 0 by 1
+            if i < array.size(_lineArray)
+                l = array.get(_lineArray, i)
+                lab = array.get(_array, i)
+                hh = _candleType == "Close" ? close : high
+                ll = _candleType == "Close" ? close : low
+                if _hl == "High" and hh >= line.get_y1(l)
+                    array.remove(_array, i)
+                    label.delete(lab)
+                if _hl == "Low" and ll <= line.get_y1(l)
+                    array.remove(_array, i)
+                    label.delete(lab)
+    display_limit_label(_array)
+
+// Simple function to add vertical offset for stacking labels
+get_label_offset(tf_name) =>
+    offset = 0.0
+    if tf_name == "15m"
+        offset := 0.0
+    else if tf_name == "30m"
+        offset := syminfo.mintick * 5
+    else if tf_name == "1H"
+        offset := syminfo.mintick * 10
+    else if tf_name == "4H"
+        offset := syminfo.mintick * 15
+    offset
+
+// ===============================================
+// SESSION LOGIC
+// ===============================================
+
+// Tokyo
+if show_tokyo
+    tokyo_in_session = in_session(tokyo_session)
+    if tokyo_in_session and not tokyo_session_started
+        tokyo_current_high := high
+        tokyo_current_low := low
+        tokyo_session_started := true
+    else if tokyo_in_session and tokyo_session_started
+        if high > tokyo_current_high
+            tokyo_current_high := high
+        if low < tokyo_current_low
+            tokyo_current_low := low
+    else if not tokyo_in_session and tokyo_session_started
+        tokyo_prev_high := tokyo_current_high
+        tokyo_prev_low := tokyo_current_low
+        tokyo_session_started := false
+        tokyo_high_touched := false
+        tokyo_low_touched := false
+        if not na(tokyo_high_line)
+            line.delete(tokyo_high_line)
+        if not na(tokyo_high_label)
+            label.delete(tokyo_high_label)
+        if not na(tokyo_low_line)
+            line.delete(tokyo_low_line)
+        if not na(tokyo_low_label)
+            label.delete(tokyo_low_label)
+        tokyo_high_line := line.new(x1=bar_index, y1=tokyo_prev_high, x2=bar_index + 5, y2=tokyo_prev_high, color=tokyo_high_color, width=session_line_width, style=line.style_solid, extend=extend.none)
+        tokyo_high_label := label.new(x=bar_index + 5, y=tokyo_prev_high + label_offset, text="Tokyo High", color=color.new(color.black, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.normal)
+        tokyo_low_line := line.new(x1=bar_index, y1=tokyo_prev_low, x2=bar_index + 5, y2=tokyo_prev_low, color=tokyo_low_color, width=session_line_width, style=line.style_solid, extend=extend.none)
+        tokyo_low_label := label.new(x=bar_index + 5, y=tokyo_prev_low + label_offset, text="Tokyo Low", color=color.new(color.black, 100), textcolor=color.white, style=label.style_label_lower_right, size=size.normal)
+
+// London
+if show_london
+    london_in_session = in_session(london_session)
+    if london_in_session and not london_session_started
+        london_current_high := high
+        london_current_low := low
+        london_session_started := true
+    else if london_in_session and london_session_started
+        if high > london_current_high
+            london_current_high := high
+        if low < london_current_low
+            london_current_low := low
+    else if not london_in_session and london_session_started
+        london_prev_high := london_current_high
+        london_prev_low := london_current_low
+        london_session_started := false
+        london_high_touched := false
+        london_low_touched := false
+        if not na(london_high_line)
+            line.delete(london_high_line)
+        if not na(london_high_label)
+            label.delete(london_high_label)
+        if not na(london_low_line)
+            line.delete(london_low_line)
+        if not na(london_low_label)
+            label.delete(london_low_label)
+        london_high_line := line.new(x1=bar_index, y1=london_prev_high, x2=bar_index + 5, y2=london_prev_high, color=london_high_color, width=session_line_width, style=line.style_solid, extend=extend.none)
+        london_high_label := label.new(x=bar_index + 5, y=london_prev_high + label_offset, text="London High", color=color.new(color.black, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.normal)
+        london_low_line := line.new(x1=bar_index, y1=london_prev_low, x2=bar_index + 5, y2=london_prev_low, color=london_low_color, width=session_line_width, style=line.style_solid, extend=extend.none)
+        london_low_label := label.new(x=bar_index + 5, y=london_prev_low + label_offset, text="London Low", color=color.new(color.black, 100), textcolor=color.white, style=label.style_label_lower_right, size=size.normal)
+
+// NY
+if show_ny
+    ny_in_session = in_session(ny_session)
+    if ny_in_session and not ny_session_started
+        ny_current_high := high
+        ny_current_low := low
+        ny_session_started := true
+    else if ny_in_session and ny_session_started
+        if high > ny_current_high
+            ny_current_high := high
+        if low < ny_current_low
+            ny_current_low := low
+    else if not ny_in_session and ny_session_started
+        ny_prev_high := ny_current_high
+        ny_prev_low := ny_current_low
+        ny_session_started := false
+        ny_high_touched := false
+        ny_low_touched := false
+        if not na(ny_high_line)
+            line.delete(ny_high_line)
+        if not na(ny_high_label)
+            label.delete(ny_high_label)
+        if not na(ny_low_line)
+            line.delete(ny_low_line)
+        if not na(ny_low_label)
+            label.delete(ny_low_label)
+        ny_high_line := line.new(x1=bar_index, y1=ny_prev_high, x2=bar_index + 5, y2=ny_prev_high, color=ny_high_color, width=session_line_width, style=line.style_solid, extend=extend.none)
+        ny_high_label := label.new(x=bar_index + 5, y=ny_prev_high + label_offset, text="NY High", color=color.new(color.black, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.normal)
+        ny_low_line := line.new(x1=bar_index, y1=ny_prev_low, x2=bar_index + 5, y2=ny_prev_low, color=ny_low_color, width=session_line_width, style=line.style_solid, extend=extend.none)
+        ny_low_label := label.new(x=bar_index + 5, y=ny_prev_low + label_offset, text="NY Low", color=color.new(color.black, 100), textcolor=color.white, style=label.style_label_lower_right, size=size.normal)
+
+// Update session line and label positions on each bar
+if barstate.islast
+    if not na(tokyo_high_line) and not tokyo_high_touched
+        line.set_x2(tokyo_high_line, bar_index + 5)
+        label.set_x(tokyo_high_label, bar_index + 5)
+    if not na(tokyo_low_line) and not tokyo_low_touched
+        line.set_x2(tokyo_low_line, bar_index + 5)
+        label.set_x(tokyo_low_label, bar_index + 5)
+    if not na(london_high_line) and not london_high_touched
+        line.set_x2(london_high_line, bar_index + 5)
+        label.set_x(london_high_label, bar_index + 5)
+    if not na(london_low_line) and not london_low_touched
+        line.set_x2(london_low_line, bar_index + 5)
+        label.set_x(london_low_label, bar_index + 5)
+    if not na(ny_high_line) and not ny_high_touched
+        line.set_x2(ny_high_line, bar_index + 5)
+        label.set_x(ny_high_label, bar_index + 5)
+    if not na(ny_low_line) and not ny_low_touched
+        line.set_x2(ny_low_line, bar_index + 5)
+        label.set_x(ny_low_label, bar_index + 5)
+
+// Session touch logic: delete line and label if price hits level
+if not tokyo_high_touched and not na(tokyo_prev_high) and not na(tokyo_high_line)
+    if high >= tokyo_prev_high
+        tokyo_high_touched := true
+        line.delete(tokyo_high_line)
+        tokyo_high_line := na
+        if not na(tokyo_high_label)
+            label.delete(tokyo_high_label)
+        tokyo_high_label := na
+if not tokyo_low_touched and not na(tokyo_prev_low) and not na(tokyo_low_line)
+    if low <= tokyo_prev_low
+        tokyo_low_touched := true
+        line.delete(tokyo_low_line)
+        tokyo_low_line := na
+        if not na(tokyo_low_label)
+            label.delete(tokyo_low_label)
+        tokyo_low_label := na
+
+if not london_high_touched and not na(london_prev_high) and not na(london_high_line)
+    if high >= london_prev_high
+        london_high_touched := true
+        line.delete(london_high_line)
+        london_high_line := na
+        if not na(london_high_label)
+            label.delete(london_high_label)
+        london_high_label := na
+if not london_low_touched and not na(london_prev_low) and not na(london_low_line)
+    if low <= london_prev_low
+        london_low_touched := true
+        line.delete(london_low_line)
+        london_low_line := na
+        if not na(london_low_label)
+            label.delete(london_low_label)
+        london_low_label := na
+
+if not ny_high_touched and not na(ny_prev_high) and not na(ny_high_line)
+    if high >= ny_prev_high
+        ny_high_touched := true
+        line.delete(ny_high_line)
+        ny_high_line := na
+        if not na(ny_high_label)
+            label.delete(ny_high_label)
+        ny_high_label := na
+if not ny_low_touched and not na(ny_prev_low) and not na(ny_low_line)
+    if low <= ny_prev_low
+        ny_low_touched := true
+        line.delete(ny_low_line)
+        ny_low_line := na
+        if not na(ny_low_label)
+            label.delete(ny_low_label)
+        ny_low_label := na
+
+// ===============================================
+// LIQUIDITY LEVELS LOGIC
+// ===============================================
+
+// Current TimeFrame Liquidity Variables 
+var highLineArray = array.new_line()
+var lowLineArray = array.new_line()
+var highBoxArray = array.new_box()
+var lowBoxArray = array.new_box()
+var highLabelArray = array.new_label()
+var lowLabelArray = array.new_label()
+
+// Pivots
+pivotHigh = ta.pivothigh(leftBars, rightBars)[1]
+pivotLow = ta.pivotlow(leftBars, rightBars)[1]
+
+// Current TimeFrame Liquidity Calculations
+if currentTF
+    if pivotHigh
+        if displayStyle == "Lines"
+            array.push(highLineArray, line.new(time[rightBars+1],high[rightBars+1],time[+1],high[rightBars+1],color = highLineColor, style=highLineStyle, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth))
+            if showLabels
+                // Position label to the right of the current bar with stacking offset
+                label_x = time + (time - time[1]) * 10
+                label_y = high[rightBars+1] + get_label_offset("15m")
+                array.push(highLabelArray, label.new(label_x, label_y, text="15m High", color=color.new(highLineColor, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.max(open[rightBars+1], close[rightBars+1])
+            array.push(highBoxArray, box.new(time[rightBars+1],high[rightBars+1],time[+1],y1,bgcolor = highBoxBgColor, border_color=highBoxBorderColor, xloc=xloc.bar_time, border_style = highLineStyle, extend=extentionMax?extend.right:extend.none, border_width = lineWidth))
+            if showLabels
+                // Position label to the right of the current bar with stacking offset
+                label_x = time + (time - time[1]) * 10
+                label_y = high[rightBars+1] + get_label_offset("15m")
+                array.push(highLabelArray, label.new(label_x, label_y, text="15m High", color=color.new(highLineColor, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+    if pivotLow
+        if displayStyle == "Lines"
+            array.push(lowLineArray, line.new(time[rightBars+1],low[rightBars+1],time[+1],low[rightBars+1],color = lowLineColor, style=lowLineStyle, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth))
+            if showLabels
+                // Position label to the right of the current bar with stacking offset
+                label_x = time + (time - time[1]) * 10
+                label_y = low[rightBars+1] - get_label_offset("15m")
+                array.push(lowLabelArray, label.new(label_x, label_y, text="15m Low", color=color.new(lowLineColor, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.min(open[rightBars+1], close[rightBars+1])
+            array.push(lowBoxArray, box.new(time[rightBars+1],low[rightBars+1],time[+1],y1,bgcolor = lowBoxBgColor, border_color=lowBoxBorderColor, xloc=xloc.bar_time, border_style = lowLineStyle, extend=extentionMax?extend.right:extend.none, border_width = lineWidth))
+            if showLabels
+                // Position label to the right of the current bar with stacking offset
+                label_x = time + (time - time[1]) * 10
+                label_y = low[rightBars+1] - get_label_offset("15m")
+                array.push(lowLabelArray, label.new(label_x, label_y, text="15m Low", color=color.new(lowLineColor, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+
+// 30m TimeFrame Liquidity Variables
+var highLineArray30m = array.new_line()
+var lowLineArray30m = array.new_line()
+var highBoxArray30m = array.new_box()
+var lowBoxArray30m = array.new_box()
+var highLabelArray30m = array.new_label()
+var lowLabelArray30m = array.new_label()
+
+// 1H TimeFrame Liquidity Variables
+var highLineArray1h = array.new_line()
+var lowLineArray1h = array.new_line()
+var highBoxArray1h = array.new_box()
+var lowBoxArray1h = array.new_box()
+var highLabelArray1h = array.new_label()
+var lowLabelArray1h = array.new_label()
+
+// 4H TimeFrame Liquidity Variables
+var highLineArray4h = array.new_line()
+var lowLineArray4h = array.new_line()
+var highBoxArray4h = array.new_box()
+var lowBoxArray4h = array.new_box()
+var highLabelArray4h = array.new_label()
+var lowLabelArray4h = array.new_label()
+
+// Get 30m data
+[_time30m, _open30m, _high30m, _low30m, _close30m] = request.security(syminfo.tickerid, "30", [time, open, high, low, close])
+
+// Get 1H data
+[_time1h, _open1h, _high1h, _low1h, _close1h] = request.security(syminfo.tickerid, "60", [time, open, high, low, close])
+
+// Get 4H data
+[_time4h, _open4h, _high4h, _low4h, _close4h] = request.security(syminfo.tickerid, "240", [time, open, high, low, close])
+
+// 30m Pivots
+pivotHigh30m = ta.pivothigh(_high30m, leftBars*tf_multi("30"), rightBars+tf_multi("30"))
+pivotLow30m = ta.pivotlow(_low30m, leftBars*tf_multi("30"), rightBars+tf_multi("30"))
+
+// 1H Pivots
+pivotHigh1h = ta.pivothigh(_high1h, leftBars*tf_multi("60"), rightBars+tf_multi("60"))
+pivotLow1h = ta.pivotlow(_low1h, leftBars*tf_multi("60"), rightBars+tf_multi("60"))
+
+// 4H Pivots
+pivotHigh4h = ta.pivothigh(_high4h, leftBars*tf_multi("240"), rightBars+tf_multi("240"))
+pivotLow4h = ta.pivotlow(_low4h, leftBars*tf_multi("240"), rightBars+tf_multi("240"))
+
+// 30m Liquidity Logic
+if htf30mBool
+    timeExt = time+((time[1]-time[2])*10)
+    dis30m = rightBars+tf_multi("30")
+    if pivotHigh30m
+        if displayStyle == "Lines"
+            array.push(highLineArray30m, line.new(_time30m[dis30m],_high30m[dis30m],_time30m[+1],_high30m[dis30m],color = highLineColor30m, style=highLineStyle30m, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth30m))
+            if showLabels
+                // Position label to the right of the current bar with stacking offset
+                label_x = time + (time - time[1]) * 10
+                label_y = _high30m[dis30m] + get_label_offset("30m")
+                array.push(highLabelArray30m, label.new(label_x, label_y, text="30m High", color=color.new(highLineColor30m, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.max(_open30m[dis30m], _close30m[dis30m])
+            array.push(highBoxArray30m, box.new(_time30m[dis30m],_high30m[dis30m],_time30m[+1],y1,bgcolor = highBoxBgColor30m, border_color=highBoxBorderColor30m, xloc=xloc.bar_time, border_style = highLineStyle30m, extend=extentionMax?extend.right:extend.none, border_width = lineWidth30m))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(highLabelArray30m, label.new(label_x, _high30m[dis30m], text="30m High", color=color.new(highLineColor30m, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+    if pivotLow30m
+        if displayStyle == "Lines"
+            array.push(lowLineArray30m, line.new(_time30m[dis30m],_low30m[dis30m],_time30m[+1],_low30m[dis30m],color = lowLineColor30m, style=lowLineStyle30m, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth30m))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(lowLabelArray30m, label.new(label_x, _low30m[dis30m], text="30m Low", color=color.new(lowLineColor30m, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.min(_open30m[dis30m], _close30m[dis30m])
+            array.push(lowBoxArray30m, box.new(_time30m[dis30m],_low30m[dis30m],_time30m[+1],y1,bgcolor = lowBoxBgColor30m, border_color=lowBoxBorderColor30m, xloc=xloc.bar_time, border_style = lowLineStyle30m, extend=extentionMax?extend.right:extend.none, border_width = lineWidth30m))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(lowLabelArray30m, label.new(label_x, _low30m[dis30m], text="30m Low", color=color.new(lowLineColor30m, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+
+// 1H Liquidity Logic
+if htf1hBool
+    timeExt = time+((time[1]-time[2])*10)
+    dis1h = rightBars+tf_multi("60")
+    if pivotHigh1h
+        if displayStyle == "Lines"
+            array.push(highLineArray1h, line.new(_time1h[dis1h],_high1h[dis1h],_time1h[+1],_high1h[dis1h],color = highLineColor1h, style=highLineStyle1h, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth1h))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(highLabelArray1h, label.new(label_x, _high1h[dis1h], text="1H High", color=color.new(highLineColor1h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.max(_open1h[dis1h], _close1h[dis1h])
+            array.push(highBoxArray1h, box.new(_time1h[dis1h],_high1h[dis1h],_time1h[+1],y1,bgcolor = highBoxBgColor1h, border_color=highBoxBorderColor1h, xloc=xloc.bar_time, border_style = highLineStyle1h, extend=extentionMax?extend.right:extend.none, border_width = lineWidth1h))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(highLabelArray1h, label.new(label_x, _high1h[dis1h], text="1H High", color=color.new(highLineColor1h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+    if pivotLow1h
+        if displayStyle == "Lines"
+            array.push(lowLineArray1h, line.new(_time1h[dis1h],_low1h[dis1h],_time1h[+1],_low1h[dis1h],color = lowLineColor1h, style=lowLineStyle1h, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth1h))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(lowLabelArray1h, label.new(label_x, _low1h[dis1h], text="1H Low", color=color.new(lowLineColor1h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.min(_open1h[dis1h], _close1h[dis1h])
+            array.push(lowBoxArray1h, box.new(_time1h[dis1h],_low1h[dis1h],_time1h[+1],y1,bgcolor = lowBoxBgColor1h, border_color=lowBoxBorderColor1h, xloc=xloc.bar_time, border_style = lowLineStyle1h, extend=extentionMax?extend.right:extend.none, border_width = lineWidth1h))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(lowLabelArray1h, label.new(label_x, _low1h[dis1h], text="1H Low", color=color.new(lowLineColor1h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+
+// 4H Liquidity Logic
+if htf4hBool
+    timeExt = time+((time[1]-time[2])*10)
+    dis4h = rightBars+tf_multi("240")
+    if pivotHigh4h
+        if displayStyle == "Lines"
+            array.push(highLineArray4h, line.new(_time4h[dis4h],_high4h[dis4h],_time4h[+1],_high4h[dis4h],color = highLineColor4h, style=highLineStyle4h, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth4h))
+            if showLabels
+                // Position label to the right of the current bar
+                label_x = time + (time - time[1]) * 10
+                array.push(highLabelArray4h, label.new(label_x, _high4h[dis4h], text="4H High", color=color.new(highLineColor4h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.max(_open4h[dis4h], _close4h[dis4h])
+            array.push(highBoxArray4h, box.new(_time4h[dis4h],_high4h[dis4h],_time4h[+1],y1,bgcolor = highBoxBgColor4h, border_color=highBoxBorderColor4h, xloc=xloc.bar_time, border_style = highLineStyle4h, extend=extentionMax?extend.right:extend.none, border_width = lineWidth4h))
+            if showLabels
+                label_x = time + (time - time[1]) * 10
+                array.push(highLabelArray4h, label.new(label_x, _high4h[dis4h], text="4H High", color=color.new(highLineColor4h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+    if pivotLow4h
+        if displayStyle == "Lines"
+            array.push(lowLineArray4h, line.new(_time4h[dis4h],_low4h[dis4h],_time4h[+1],_low4h[dis4h],color = lowLineColor4h, style=lowLineStyle4h, xloc=xloc.bar_time, extend=extentionMax?extend.right:extend.none, width = lineWidth4h))
+            if showLabels
+                label_x = time + (time - time[1]) * 10
+                array.push(lowLabelArray4h, label.new(label_x, _low4h[dis4h], text="4H Low", color=color.new(lowLineColor4h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+        else
+            y1 = math.min(_open4h[dis4h], _close4h[dis4h])
+            array.push(lowBoxArray4h, box.new(_time4h[dis4h],_low4h[dis4h],_time4h[+1],y1,bgcolor = lowBoxBgColor4h, border_color=lowBoxBorderColor4h, xloc=xloc.bar_time, border_style = lowLineStyle4h, extend=extentionMax?extend.right:extend.none, border_width = lineWidth4h))
+            if showLabels
+                label_x = time + (time - time[1]) * 10
+                array.push(lowLabelArray4h, label.new(label_x, _low4h[dis4h], text="4H Low", color=color.new(lowLineColor4h, 100), textcolor=color.white, style=label.style_label_upper_right, size=size.small, xloc=xloc.bar_time))
+
+// Run Liquidity Functions
+highLineAlert = remove_mitigated_lines(highLineArray, "High")
+lowLineAlert = remove_mitigated_lines(lowLineArray, "Low")
+highBoxAlert = remove_mitigated_boxes(highBoxArray, "High")
+lowBoxAlert = remove_mitigated_boxes(lowBoxArray, "Low")
+remove_mitigated_labels(highLabelArray, highLineArray, "High")
+remove_mitigated_labels(lowLabelArray, lowLineArray, "Low")
+
+highLineAlert30m = remove_mitigated_lines(highLineArray30m, "High")
+lowLineAlert30m = remove_mitigated_lines(lowLineArray30m, "Low")
+highBoxAlert30m = remove_mitigated_boxes(highBoxArray30m, "High")
+lowBoxAlert30m = remove_mitigated_boxes(lowBoxArray30m, "Low")
+remove_mitigated_labels(highLabelArray30m, highLineArray30m, "High")
+remove_mitigated_labels(lowLabelArray30m, lowLineArray30m, "Low")
+
+highLineAlert1h = remove_mitigated_lines(highLineArray1h, "High")
+lowLineAlert1h = remove_mitigated_lines(lowLineArray1h, "Low")
+highBoxAlert1h = remove_mitigated_boxes(highBoxArray1h, "High")
+lowBoxAlert1h = remove_mitigated_boxes(lowBoxArray1h, "Low")
+remove_mitigated_labels(highLabelArray1h, highLineArray1h, "High")
+remove_mitigated_labels(lowLabelArray1h, lowLineArray1h, "Low")
+
+highLineAlert4h = remove_mitigated_lines(highLineArray4h, "High")
+lowLineAlert4h = remove_mitigated_lines(lowLineArray4h, "Low")
+highBoxAlert4h = remove_mitigated_boxes(highBoxArray4h, "High")
+lowBoxAlert4h = remove_mitigated_boxes(lowBoxArray4h, "Low")
+remove_mitigated_labels(highLabelArray4h, highLineArray4h, "High")
+remove_mitigated_labels(lowLabelArray4h, lowLineArray4h, "Low")
+
+if extentionCurrent
+    extend_line_to_current(highLineArray)
+    extend_line_to_current(lowLineArray)
+    extend_box_to_current(highBoxArray)
+    extend_box_to_current(lowBoxArray)
+    extend_line_to_current(highLineArray30m)
+    extend_line_to_current(lowLineArray30m)
+    extend_box_to_current(highBoxArray30m)
+    extend_box_to_current(lowBoxArray30m)
+    extend_line_to_current(highLineArray1h)
+    extend_line_to_current(lowLineArray1h)
+    extend_box_to_current(highBoxArray1h)
+    extend_box_to_current(lowBoxArray1h)
+    extend_line_to_current(highLineArray4h)
+    extend_line_to_current(lowLineArray4h)
+    extend_box_to_current(highBoxArray4h)
+    extend_box_to_current(lowBoxArray4h)
+
+// Alerts
+alertcondition(highLineAlert or highBoxAlert, "New High", "Price is breaking out!")
+alertcondition(lowLineAlert or lowBoxAlert, "New Low", "Price is breaking down!")
+alertcondition(highLineAlert30m or highBoxAlert30m, "New 30m High", "Price is breaking out!")
+alertcondition(lowLineAlert30m or lowBoxAlert30m, "New 30m Low", "Price is breaking down!")
+alertcondition(highLineAlert1h or highBoxAlert1h, "New 1H High", "Price is breaking out!")
+alertcondition(lowLineAlert1h or lowBoxAlert1h, "New 1H Low", "Price is breaking down!")
+alertcondition(highLineAlert4h or highBoxAlert4h, "New 4H High", "Price is breaking out!")
+alertcondition(lowLineAlert4h or lowBoxAlert4h, "New 4H Low", "Price is breaking down!")
+
+if (highLineAlert or highBoxAlert) and alertNewHigh
+    alert(alertNewHighTxt, alert.freq_once_per_bar)
+
+if (lowLineAlert or lowBoxAlert) and alertNewLow
+    alert(alertNewLowTxt, alert.freq_once_per_bar)
+
+if (highLineAlert30m or highBoxAlert30m) and alertNew30mHigh
+    alert(alertNew30mHighTxt, alert.freq_once_per_bar)
+
+if (lowLineAlert30m or lowBoxAlert30m) and alertNew30mLow
+    alert(alertNew30mLowTxt, alert.freq_once_per_bar)
+
+if (highLineAlert1h or highBoxAlert1h) and alertNew1hHigh
+    alert(alertNew1hHighTxt, alert.freq_once_per_bar)
+
+if (lowLineAlert1h or lowBoxAlert1h) and alertNew1hLow
+    alert(alertNew1hLowTxt, alert.freq_once_per_bar)
+
+if (highLineAlert4h or highBoxAlert4h) and alertNew4hHigh
+    alert(alertNew4hHighTxt, alert.freq_once_per_bar)
+
+if (lowLineAlert4h or lowBoxAlert4h) and alertNew4hLow
+    alert(alertNew4hLowTxt, alert.freq_once_per_bar)
+ 
+

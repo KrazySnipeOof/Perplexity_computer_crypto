@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.pytest_cache/
+
+# Environments
+.env
+.venv/
+venv/
+
+# Data (too large for Git — keep locally, regenerate via data_loader.py)
+data/ohlcv/*.txt
+data/cache/*.parquet
+data/ohlcv/manifest.json
+data/download_manifest.tsv
+
+# Logs & outputs (regenerable)
+logs/*.log
+logs/*.csv
+output/charts/*.html
+output/charts/*.png
+
+# Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store

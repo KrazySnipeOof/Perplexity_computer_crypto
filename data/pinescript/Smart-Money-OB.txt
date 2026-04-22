@@ -1,0 +1,1085 @@
+// This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
+// © LuxAlgo
+
+//@version=5
+indicator("Combined LuxAlgo Scripts", "LuxAlgo - Smart Money Concepts + Liquidity Voids", overlay = true, max_boxes_count = 500, max_labels_count = 500, max_lines_count = 500)
+
+//---------------------------------------------------------------------------------------------------------------------}
+//CONSTANTS & STRINGS
+//---------------------------------------------------------------------------------------------------------------------{
+BULLISH_LEG = 1
+BEARISH_LEG = 0
+BULLISH = +1
+BEARISH = -1
+GREEN = #089981
+RED = #F23645
+BLUE = #2157f3
+GRAY = #878b94
+MONO_BULLISH = #b2b5be
+MONO_BEARISH = #5d606b
+HISTORICAL = 'Historical'
+PRESENT = 'Present'
+COLORED = 'Colored'
+MONOCHROME = 'Monochrome'
+ALL = 'All'
+BOS = 'BOS'
+CHOCH = 'CHoCH'
+TINY = size.tiny
+SMALL = size.small
+NORMAL = size.normal
+ATR = 'Atr'
+RANGE = 'Cumulative Mean Range'
+CLOSE = 'Close'
+HIGHLOW = 'High/Low'
+SOLID = '⎯⎯⎯'
+DASHED = '----'
+DOTTED = '····'
+
+// Groups
+SMART_GROUP = 'Smart Money Concepts'
+INTERNAL_GROUP = 'Real Time Internal Structure'
+SWING_GROUP = 'Real Time Swing Structure'
+BLOCKS_GROUP = 'Order Blocks'
+EQUAL_GROUP = 'EQH/EQL'
+GAPS_GROUP = 'Fair Value Gaps'
+LIQUIDITY_GROUP = 'Liquidity Detection'
+LEVELS_GROUP = 'Highs & Lows MTF'
+ZONES_GROUP = 'Premium & Discount Zones'
+
+//---------------------------------------------------------------------------------------------------------------------}
+//INPUTS
+//---------------------------------------------------------------------------------------------------------------------{
+// Smart Money Concepts Inputs
+modeTooltip = 'Allows to display historical Structure or only the recent ones'
+styleTooltip = 'Indicator color theme'
+showTrendTooltip = 'Display additional candles with a color reflecting the current trend detected by structure'
+
+modeInput = input.string(HISTORICAL, 'Mode', group = SMART_GROUP, tooltip = modeTooltip, options = [HISTORICAL, PRESENT])
+styleInput = input.string(COLORED, 'Style', group = SMART_GROUP, tooltip = styleTooltip, options = [COLORED, MONOCHROME])
+showTrendInput = input(false, 'Color Candles', group = SMART_GROUP, tooltip = showTrendTooltip)
+
+// Internal Structure
+showInternalsInput = input(true, 'Show Internal Structure', group = INTERNAL_GROUP)
+showInternalBullInput = input.string(ALL, 'Bullish Structure', group = INTERNAL_GROUP, inline = 'ibull', options = [ALL,BOS,CHOCH])
+internalBullColorInput = input(GREEN, '', group = INTERNAL_GROUP, inline = 'ibull')
+showInternalBearInput = input.string(ALL, 'Bearish Structure', group = INTERNAL_GROUP, inline = 'ibear', options = [ALL,BOS,CHOCH])
+internalBearColorInput = input(RED, '', group = INTERNAL_GROUP, inline = 'ibear')
+internalFilterConfluenceInput = input(false, 'Confluence Filter', group = INTERNAL_GROUP)
+internalStructureSize = input.string(TINY, 'Internal Label Size', group = INTERNAL_GROUP, options = [TINY,SMALL,NORMAL])
+
+// Swing Structure
+showStructureInput = input(true, 'Show Swing Structure', group = SWING_GROUP)
+showSwingBullInput = input.string(ALL, 'Bullish Structure', group = SWING_GROUP, inline = 'bull', options = [ALL,BOS,CHOCH])
+swingBullColorInput = input(GREEN, '', group = SWING_GROUP, inline = 'bull')
+showSwingBearInput = input.string(ALL, 'Bearish Structure', group = SWING_GROUP, inline = 'bear', options = [ALL,BOS,CHOCH])
+swingBearColorInput = input(RED, '', group = SWING_GROUP, inline = 'bear')
+swingStructureSize = input.string(SMALL, 'Swing Label Size', group = SWING_GROUP, options = [TINY,SMALL,NORMAL])
+showSwingsInput = input(false, 'Show Swings Points', group = SWING_GROUP, inline = 'swings')
+swingsLengthInput = input.int(50, '', group = SWING_GROUP, minval = 10, inline = 'swings')
+showHighLowSwingsInput = input(true, 'Show Strong/Weak High/Low', group = SWING_GROUP)
+
+// Order Blocks
+showInternalOrderBlocksInput = input(true, 'Internal Order Blocks', group = BLOCKS_GROUP, inline = 'iob')
+internalOrderBlocksSizeInput = input.int(5, '', group = BLOCKS_GROUP, minval = 1, maxval = 20, inline = 'iob')
+showSwingOrderBlocksInput = input(false, 'Swing Order Blocks', group = BLOCKS_GROUP, inline = 'ob')
+swingOrderBlocksSizeInput = input.int(5, '', group = BLOCKS_GROUP, minval = 1, maxval = 20, inline = 'ob')
+orderBlockFilterInput = input.string('Atr', 'Order Block Filter', group = BLOCKS_GROUP, options = [ATR, RANGE])
+orderBlockMitigationInput = input.string(HIGHLOW, 'Order Block Mitigation', group = BLOCKS_GROUP, options = [CLOSE,HIGHLOW])
+internalBullishOrderBlockColor = input.color(color.new(#3179f5, 80), 'Internal Bullish OB', group = BLOCKS_GROUP)
+internalBearishOrderBlockColor = input.color(color.new(#f77c80, 80), 'Internal Bearish OB', group = BLOCKS_GROUP)
+swingBullishOrderBlockColor = input.color(color.new(#1848cc, 80), 'Bullish OB', group = BLOCKS_GROUP)
+swingBearishOrderBlockColor = input.color(color.new(#b22833, 80), 'Bearish OB', group = BLOCKS_GROUP)
+
+// Equal Highs/Lows
+showEqualHighsLowsInput = input(true, 'Equal High/Low', group = EQUAL_GROUP)
+equalHighsLowsLengthInput = input.int(3, 'Bars Confirmation', group = EQUAL_GROUP, minval = 1)
+equalHighsLowsThresholdInput = input.float(0.1, 'Threshold', group = EQUAL_GROUP, minval = 0, maxval = 0.5, step = 0.1)
+equalHighsLowsSizeInput = input.string(TINY, 'Label Size', group = EQUAL_GROUP, options = [TINY,SMALL,NORMAL])
+
+// Fair Value Gaps - Removed SMC FVG inputs, keeping only Liquidity Voids FVG
+
+// Higher Timeframe Inputs
+showHTFFVGInput = input.bool(true, 'Show HTF FVG', group = GAPS_GROUP)
+showHTFOBInput = input.bool(true, 'Show HTF Order Blocks', group = BLOCKS_GROUP)
+htf15mFVG = input.bool(false, '15m FVG', inline = 'htf0', group = GAPS_GROUP)
+htf30mFVG = input.bool(true, '30m FVG', inline = 'htf1', group = GAPS_GROUP)
+htf1hFVG = input.bool(true, '1H FVG', inline = 'htf2', group = GAPS_GROUP)
+htf4hFVG = input.bool(true, '4H FVG', inline = 'htf3', group = GAPS_GROUP)
+htf15mOB = input.bool(true, '15m OB', inline = 'htf0', group = BLOCKS_GROUP)
+htf30mOB = input.bool(true, '30m OB', inline = 'htf1', group = BLOCKS_GROUP)
+htf1hOB = input.bool(true, '1H OB', inline = 'htf2', group = BLOCKS_GROUP)
+htf4hOB = input.bool(true, '4H OB', inline = 'htf3', group = BLOCKS_GROUP)
+
+// Order Block Display Settings
+maxOrderBlocksInput = input.int(3, 'Max Order Blocks', minval = 1, maxval = 20, tooltip = 'Maximum number of Order Blocks to display on chart', group = BLOCKS_GROUP)
+maxHTFFVGInput = input.int(3, 'Max HTF FVG', minval = 1, maxval = 20, tooltip = 'Maximum number of Higher Timeframe FVGs to display per timeframe', group = GAPS_GROUP)
+
+// Liquidity Voids Inputs
+mdTT = 'The mode option controls the number of visual objects presented, where\n\n- Historical, takes into account all data available to the user\n- Present, takes into account only the last X bars specified in the \'# Bars\' option'
+lqTT = 'Act as a filter while detecting the Liquidity Voids. When set to 0 means no filtering is applied, increasing the value causes the script to check the width of the void compared to a fixed-length ATR value'
+lqFT = 'Toggles the visibility of the Filled Liquidity Voids'
+
+lqMode = input.string('Historical', title = 'LV Mode', options =['Present', 'Historical'], inline = 'MOD', group = LIQUIDITY_GROUP)
+lqBack = input.int(360, 'LV # Bars', minval = 100, maxval = 5000, step = 10, inline = 'MOD', tooltip = mdTT, group = LIQUIDITY_GROUP)
+lqTH = input.float(.5, 'Liquidity Voids Threshold', minval = 0, step = .1, group = LIQUIDITY_GROUP, tooltip = lqTT)
+lqBC = input.color(color.new(#089981, 73), 'LV Bullish', inline = 'VD', group = LIQUIDITY_GROUP)
+lqSC = input.color(color.new(#f23645, 73), 'LV Bearish', inline = 'VD', group = LIQUIDITY_GROUP)
+lqTX = input.bool(true, 'LV Label', inline = 'VD', group = LIQUIDITY_GROUP)
+lqVF = input.bool(true, 'Filled Liquidity Voids', inline = 'FL', group = LIQUIDITY_GROUP, tooltip = lqFT)
+lqFC = input.color(color.new(#787b86, 73), '', inline = 'FL', group = LIQUIDITY_GROUP)
+
+// MTF Levels
+showDailyLevelsInput = input(false, 'Daily', group = LEVELS_GROUP, inline = 'daily')
+dailyLevelsStyleInput = input.string(SOLID, '', group = LEVELS_GROUP, inline = 'daily', options = [SOLID,DASHED,DOTTED])
+dailyLevelsColorInput = input(BLUE, '', group = LEVELS_GROUP, inline = 'daily')
+showWeeklyLevelsInput = input(false, 'Weekly', group = LEVELS_GROUP, inline = 'weekly')
+weeklyLevelsStyleInput = input.string(SOLID, '', group = LEVELS_GROUP, inline = 'weekly', options = [SOLID,DASHED,DOTTED])
+weeklyLevelsColorInput = input(BLUE, '', group = LEVELS_GROUP, inline = 'weekly')
+showMonthlyLevelsInput = input(false, 'Monthly', group = LEVELS_GROUP, inline = 'monthly')
+monthlyLevelsStyleInput = input.string(SOLID, '', group = LEVELS_GROUP, inline = 'monthly', options = [SOLID,DASHED,DOTTED])
+monthlyLevelsColorInput = input(BLUE, '', group = LEVELS_GROUP, inline = 'monthly')
+
+// Premium/Discount Zones
+showPremiumDiscountZonesInput = input(false, 'Premium/Discount Zones', group = ZONES_GROUP)
+premiumZoneColorInput = input.color(RED, 'Premium Zone', group = ZONES_GROUP)
+equilibriumZoneColorInput = input.color(GRAY, 'Equilibrium Zone', group = ZONES_GROUP)
+discountZoneColorInput = input.color(GREEN, 'Discount Zone', group = ZONES_GROUP)
+
+
+//---------------------------------------------------------------------------------------------------------------------}
+//DATA STRUCTURES & VARIABLES
+//---------------------------------------------------------------------------------------------------------------------{
+type alerts
+    bool internalBullishBOS = false
+    bool internalBearishBOS = false
+    bool internalBullishCHoCH = false
+    bool internalBearishCHoCH = false
+    bool swingBullishBOS = false
+    bool swingBearishBOS = false
+    bool swingBullishCHoCH = false
+    bool swingBearishCHoCH = false
+    bool internalBullishOrderBlock = false
+    bool internalBearishOrderBlock = false
+    bool swingBullishOrderBlock = false
+    bool swingBearishOrderBlock = false
+    bool equalHighs = false
+    bool equalLows = false
+    // Removed SMC FVG alert variables - using only Liquidity Voids FVG
+
+type trailingExtremes
+    float top
+    float bottom
+    int barTime
+    int barIndex
+    int lastTopTime
+    int lastBottomTime
+
+type fairValueGap
+    float top
+    float bottom
+    int bias
+    box topBox
+    box bottomBox
+
+type trend
+    int bias
+
+type equalDisplay
+    line l_ine = na
+    label l_abel = na
+
+type pivot
+    float currentLevel
+    float lastLevel
+    bool crossed
+    int barTime = time
+    int barIndex = bar_index
+
+type orderBlock
+    float barHigh
+    float barLow
+    int barTime
+    int bias
+
+type bar
+    float h = high
+    float l = low
+    float c = close
+    int i = bar_index
+
+
+// Variables
+var pivot swingHigh = pivot.new(na,na,false)
+var pivot swingLow = pivot.new(na,na,false)
+var pivot internalHigh = pivot.new(na,na,false)
+var pivot internalLow = pivot.new(na,na,false)
+var pivot equalHigh = pivot.new(na,na,false)
+var pivot equalLow = pivot.new(na,na,false)
+var trend swingTrend = trend.new(0)
+var trend internalTrend = trend.new(0)
+var equalDisplay equalHighDisplay = equalDisplay.new()
+var equalDisplay equalLowDisplay = equalDisplay.new()
+// Removed SMC FVG array - using only Liquidity Voids FVG
+var array<fairValueGap> htf30mFairValueGaps = array.new<fairValueGap>()
+var array<fairValueGap> htf1hFairValueGaps = array.new<fairValueGap>()
+var array<fairValueGap> htf4hFairValueGaps = array.new<fairValueGap>()
+var array<orderBlock> htf15mOrderBlocks = array.new<orderBlock>()
+var array<orderBlock> htf30mOrderBlocks = array.new<orderBlock>()
+var array<orderBlock> htf1hOrderBlocks = array.new<orderBlock>()
+var array<orderBlock> htf4hOrderBlocks = array.new<orderBlock>()
+
+var array<float> parsedHighs = array.new<float>()
+var array<float> parsedLows = array.new<float>()
+var array<float> highs = array.new<float>()
+var array<float> lows = array.new<float>()
+var array<int> times = array.new<int>()
+var trailingExtremes trailing = trailingExtremes.new()
+
+// HTF Data Variables
+var array<box> htf30mFvgBoxes = array.new<box>()
+var array<box> htf1hFvgBoxes = array.new<box>()
+var array<box> htf4hFvgBoxes = array.new<box>()
+var array<box> htf30mObBoxes = array.new<box>()
+var array<box> htf1hObBoxes = array.new<box>()
+var array<box> htf4hObBoxes = array.new<box>()
+var array<orderBlock> swingOrderBlocks = array.new<orderBlock>()
+var array<orderBlock> internalOrderBlocks = array.new<orderBlock>()
+var array<box> swingOrderBlockBoxes = array.new<box>()
+var array<box> internalOrderBlockBoxes = array.new<box>()
+
+
+// Liquidity Voids Variables
+bar b = bar.new()
+var lqV = array.new_box()
+
+// Colors
+var swingBullishColor = styleInput == MONOCHROME ? MONO_BULLISH : swingBullColorInput
+var swingBearishColor = styleInput == MONOCHROME ? MONO_BEARISH : swingBearColorInput
+// Removed SMC FVG color variables - using only Liquidity Voids FVG colors
+var premiumZoneColor = styleInput == MONOCHROME ? MONO_BEARISH : premiumZoneColorInput
+var discountZoneColor = styleInput == MONOCHROME ? MONO_BULLISH : discountZoneColorInput
+
+varip int currentBarIndex = bar_index
+varip int lastBarIndex = bar_index
+alerts currentAlerts = alerts.new()
+var initialTime = time
+
+// Order blocks will be created dynamically
+
+// Variables for calculations
+bearishOrderBlockMitigationSource = orderBlockMitigationInput == CLOSE ? close : high
+bullishOrderBlockMitigationSource = orderBlockMitigationInput == CLOSE ? close : low
+atrMeasure = ta.atr(200)
+volatilityMeasure = orderBlockFilterInput == ATR ? atrMeasure : ta.cum(ta.tr)/bar_index
+highVolatilityBar = (high - low) >= (2 * volatilityMeasure)
+parsedHigh = highVolatilityBar ? low : high
+parsedLow = highVolatilityBar ? high : low
+
+parsedHighs.push(parsedHigh)
+parsedLows.push(parsedLow)
+highs.push(high)
+lows.push(low)
+times.push(time)
+
+//---------------------------------------------------------------------------------------------------------------------}
+//USER-DEFINED FUNCTIONS
+//---------------------------------------------------------------------------------------------------------------------{
+leg(int size) =>
+    var leg = 0
+    newLegHigh = high[size] > ta.highest(size)
+    newLegLow = low[size] < ta.lowest(size)
+    
+    if newLegHigh
+        leg := BEARISH_LEG
+    else if newLegLow
+        leg := BULLISH_LEG
+    leg
+
+startOfNewLeg(int leg) => ta.change(leg) != 0
+startOfBearishLeg(int leg) => ta.change(leg) == -1
+startOfBullishLeg(int leg) => ta.change(leg) == +1
+
+drawLabel(int labelTime, float labelPrice, string tag, color labelColor, string labelStyle) =>
+    var label l_abel = na
+    if modeInput == PRESENT
+        l_abel.delete()
+    l_abel := label.new(chart.point.new(labelTime,na,labelPrice),tag,xloc.bar_time,color=color(na),textcolor=labelColor,style = labelStyle,size = size.small)
+
+drawEqualHighLow(pivot p_ivot, float level, int size, bool equalHigh) =>
+    equalDisplay e_qualDisplay = equalHigh ? equalHighDisplay : equalLowDisplay
+    string tag = 'EQL'
+    color equalColor = swingBullishColor
+    string labelStyle = label.style_label_up
+
+    if equalHigh
+        tag := 'EQH'
+        equalColor := swingBearishColor
+        labelStyle := label.style_label_down
+
+    if modeInput == PRESENT
+        line.delete(e_qualDisplay.l_ine)
+        label.delete(e_qualDisplay.l_abel)
+        
+    e_qualDisplay.l_ine := line.new(chart.point.new(p_ivot.barTime,na,p_ivot.currentLevel), chart.point.new(time[size],na,level), xloc = xloc.bar_time, color = equalColor, style = line.style_dotted)
+    labelPosition = math.round(0.5*(p_ivot.barIndex + bar_index - size))
+    e_qualDisplay.l_abel := label.new(chart.point.new(na,labelPosition,level), tag, xloc.bar_index, color = color(na), textcolor = equalColor, style = labelStyle, size = equalHighsLowsSizeInput)
+
+getCurrentStructure(int size,bool equalHighLow = false, bool internal = false) =>
+    currentLeg = leg(size)
+    newPivot = startOfNewLeg(currentLeg)
+    pivotLow = startOfBullishLeg(currentLeg)
+    pivotHigh = startOfBearishLeg(currentLeg)
+
+    if newPivot
+        if pivotLow
+            pivot p_ivot = equalHighLow ? equalLow : internal ? internalLow : swingLow
+
+            if equalHighLow and math.abs(p_ivot.currentLevel - low[size]) < equalHighsLowsThresholdInput * atrMeasure
+                drawEqualHighLow(p_ivot, low[size], size, false)
+
+            p_ivot.lastLevel := p_ivot.currentLevel
+            p_ivot.currentLevel := low[size]
+            p_ivot.crossed := false
+            p_ivot.barTime := time[size]
+            p_ivot.barIndex := bar_index[size]
+
+            if not equalHighLow and not internal
+                trailing.bottom := p_ivot.currentLevel
+                trailing.barTime := p_ivot.barTime
+                trailing.barIndex := p_ivot.barIndex
+                trailing.lastBottomTime := p_ivot.barTime
+
+            if showSwingsInput and not internal and not equalHighLow
+                drawLabel(time[size], p_ivot.currentLevel, p_ivot.currentLevel < p_ivot.lastLevel ? 'LL' : 'HL', swingBullishColor, label.style_label_up)
+        else
+            pivot p_ivot = equalHighLow ? equalHigh : internal ? internalHigh : swingHigh
+
+            if equalHighLow and math.abs(p_ivot.currentLevel - high[size]) < equalHighsLowsThresholdInput * atrMeasure
+                drawEqualHighLow(p_ivot,high[size],size,true)
+
+            p_ivot.lastLevel := p_ivot.currentLevel
+            p_ivot.currentLevel := high[size]
+            p_ivot.crossed := false
+            p_ivot.barTime := time[size]
+            p_ivot.barIndex := bar_index[size]
+
+            if not equalHighLow and not internal
+                trailing.top := p_ivot.currentLevel
+                trailing.barTime := p_ivot.barTime
+                trailing.barIndex := p_ivot.barIndex
+                trailing.lastTopTime := p_ivot.barTime
+
+            if showSwingsInput and not internal and not equalHighLow
+                drawLabel(time[size], p_ivot.currentLevel, p_ivot.currentLevel > p_ivot.lastLevel ? 'HH' : 'LH', swingBearishColor, label.style_label_down)
+
+drawStructure(pivot p_ivot, string tag, color structureColor, string lineStyle, string labelStyle, string labelSize) =>
+    var line l_ine = line.new(na,na,na,na,xloc = xloc.bar_time)
+    var label l_abel = label.new(na,na)
+
+    if modeInput == PRESENT
+        l_ine.delete()
+        l_abel.delete()
+
+    l_ine := line.new(chart.point.new(p_ivot.barTime,na,p_ivot.currentLevel), chart.point.new(time,na,p_ivot.currentLevel), xloc.bar_time, color=structureColor, style=lineStyle)
+    l_abel := label.new(chart.point.new(na,math.round(0.5*(p_ivot.barIndex+bar_index)),p_ivot.currentLevel), tag, xloc.bar_index, color=color(na), textcolor=structureColor, style=labelStyle, size = labelSize)
+
+deleteOrderBlocks(bool internal = false) =>
+    array<orderBlock> orderBlocks = internal ? internalOrderBlocks : swingOrderBlocks
+
+    for [index,eachOrderBlock] in orderBlocks
+        bool crossedOderBlock = false
+        
+        if bearishOrderBlockMitigationSource > eachOrderBlock.barHigh and eachOrderBlock.bias == BEARISH
+            crossedOderBlock := true
+            if internal
+                currentAlerts.internalBearishOrderBlock := true
+            else
+                currentAlerts.swingBearishOrderBlock := true
+        else if bullishOrderBlockMitigationSource < eachOrderBlock.barLow and eachOrderBlock.bias == BULLISH
+            crossedOderBlock := true
+            if internal
+                currentAlerts.internalBullishOrderBlock := true
+            else
+                currentAlerts.swingBullishOrderBlock := true
+        if crossedOderBlock
+            // Delete the corresponding box
+            array<box> orderBlockBoxes = internal ? internalOrderBlockBoxes : swingOrderBlockBoxes
+            if index < orderBlockBoxes.size()
+                orderBlockBoxes.get(index).delete()
+                orderBlockBoxes.remove(index)
+            orderBlocks.remove(index)
+
+storeOrdeBlock(pivot p_ivot,bool internal = false,int bias) =>
+    if (not internal and showSwingOrderBlocksInput) or (internal and showInternalOrderBlocksInput)
+        array<float> a_rray = na
+        int parsedIndex = na
+
+        if bias == BEARISH
+            a_rray := parsedHighs.slice(p_ivot.barIndex,bar_index)
+            parsedIndex := p_ivot.barIndex + a_rray.indexof(a_rray.max())
+        else
+            a_rray := parsedLows.slice(p_ivot.barIndex,bar_index)
+            parsedIndex := p_ivot.barIndex + a_rray.indexof(a_rray.min())
+
+        orderBlock o_rderBlock = orderBlock.new(parsedHighs.get(parsedIndex), parsedLows.get(parsedIndex), times.get(parsedIndex),bias)
+        array<orderBlock> orderBlocks = internal ? internalOrderBlocks : swingOrderBlocks
+        
+        // Limit to maxOrderBlocksInput most recent Order Blocks
+        if orderBlocks.size() >= maxOrderBlocksInput
+            orderBlocks.pop()
+        orderBlocks.unshift(o_rderBlock)
+        
+// Function to check HTF Order Block overlap and return appropriate label
+getOrderBlockLabel(orderBlock currentOB) =>
+    string label = 'OB'
+    string htfLabels = ''
+    
+    // Check 15m Order Blocks first (lowest timeframe)
+    if htf15mOrderBlocks.size() > 0
+        for [index, htf15mOB] in htf15mOrderBlocks
+            if htf15mOB.bias == currentOB.bias and currentOB.barTime >= htf15mOB.barTime
+                // Check if current OB is within HTF OB range
+                if currentOB.barHigh <= htf15mOB.barHigh and currentOB.barLow >= htf15mOB.barLow
+                    htfLabels := htfLabels + '15m '
+                    break
+    
+    // Check 30m Order Blocks
+    if htf30mOrderBlocks.size() > 0
+        for [index, htf30mOB] in htf30mOrderBlocks
+            if htf30mOB.bias == currentOB.bias and currentOB.barTime >= htf30mOB.barTime
+                // Check if current OB is within HTF OB range
+                if currentOB.barHigh <= htf30mOB.barHigh and currentOB.barLow >= htf30mOB.barLow
+                    htfLabels := htfLabels + '30m '
+                    break
+    
+    // Check 1H Order Blocks
+    if htf1hOrderBlocks.size() > 0
+        for [index, htf1hOB] in htf1hOrderBlocks
+            if htf1hOB.bias == currentOB.bias and currentOB.barTime >= htf1hOB.barTime
+                // Check if current OB is within HTF OB range
+                if currentOB.barHigh <= htf1hOB.barHigh and currentOB.barLow >= htf1hOB.barLow
+                    htfLabels := htfLabels + '1H '
+                    break
+    
+    // Check 4H Order Blocks (highest timeframe)
+    if htf4hOrderBlocks.size() > 0
+        for [index, htf4hOB] in htf4hOrderBlocks
+            if htf4hOB.bias == currentOB.bias and currentOB.barTime >= htf4hOB.barTime
+                // Check if current OB is within HTF OB range
+                if currentOB.barHigh <= htf4hOB.barHigh and currentOB.barLow >= htf4hOB.barLow
+                    htfLabels := htfLabels + '4H '
+                    break
+    
+    // Combine HTF labels with OB
+    if htfLabels != ''
+        label := htfLabels + 'OB'
+    
+    label
+
+// Function to check HTF Fair Value Gap overlap and return appropriate label
+getFairValueGapLabel(fairValueGap currentFVG) =>
+    string label = 'FVG'
+    string htfLabels = ''
+    
+    // Check 30m Fair Value Gaps first (lowest timeframe)
+    if htf30mFairValueGaps.size() > 0
+        for [index, htf30mFVG] in htf30mFairValueGaps
+            if htf30mFVG.bias == currentFVG.bias
+                // Check if current FVG overlaps with HTF FVG
+                if currentFVG.top >= htf30mFVG.bottom and currentFVG.bottom <= htf30mFVG.top
+                    htfLabels := htfLabels + '30m '
+                    break
+    
+    // Check 1H Fair Value Gaps
+    if htf1hFairValueGaps.size() > 0
+        for [index, htf1hFVG] in htf1hFairValueGaps
+            if htf1hFVG.bias == currentFVG.bias
+                // Check if current FVG overlaps with HTF FVG
+                if currentFVG.top >= htf1hFVG.bottom and currentFVG.bottom <= htf1hFVG.top
+                    htfLabels := htfLabels + '1H '
+                    break
+    
+    // Check 4H Fair Value Gaps (highest timeframe)
+    if htf4hFairValueGaps.size() > 0
+        for [index, htf4hFVG] in htf4hFairValueGaps
+            if htf4hFVG.bias == currentFVG.bias
+                // Check if current FVG overlaps with HTF FVG
+                if currentFVG.top >= htf4hFVG.bottom and currentFVG.bottom <= htf4hFVG.top
+                    htfLabels := htfLabels + '4H '
+                    break
+    
+    // Combine HTF labels with FVG
+    if htfLabels != ''
+        label := htfLabels + 'FVG'
+    
+    label
+
+drawOrderBlocks(bool internal = false) =>
+    array<orderBlock> orderBlocks = internal ? internalOrderBlocks : swingOrderBlocks
+    array<box> orderBlockBoxes = internal ? internalOrderBlockBoxes : swingOrderBlockBoxes
+    
+    // Clear all existing boxes first
+    for [index, existingBox] in orderBlockBoxes
+        if not na(existingBox)
+            existingBox.delete()
+    orderBlockBoxes.clear()
+    
+    orderBlocksSize = orderBlocks.size()
+    if orderBlocksSize > 0
+        // Only show the most recent Order Blocks based on input
+        maxOrderBlocks = maxOrderBlocksInput
+        array<orderBlock> parsedOrdeBlocks = orderBlocks.slice(0, math.min(maxOrderBlocks,orderBlocksSize))
+
+        for [index,eachOrderBlock] in parsedOrdeBlocks
+            orderBlockColor = styleInput == MONOCHROME ? (eachOrderBlock.bias == BEARISH ? color.new(MONO_BEARISH,80) : color.new(MONO_BULLISH,80)) : internal ? (eachOrderBlock.bias == BEARISH ? internalBearishOrderBlockColor : internalBullishOrderBlockColor) : (eachOrderBlock.bias == BEARISH ? swingBearishOrderBlockColor : swingBullishOrderBlockColor)
+
+            // Get appropriate label based on HTF overlap
+            string obLabel = getOrderBlockLabel(eachOrderBlock)
+
+            // Create new box with appropriate label
+            newBox = box.new(eachOrderBlock.barTime, eachOrderBlock.barHigh, last_bar_time, eachOrderBlock.barLow, xloc = xloc.bar_time, extend = extend.right, bgcolor = orderBlockColor, border_color = orderBlockColor, text = obLabel, text_size = size.normal, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            
+            // Store the box reference
+            orderBlockBoxes.push(newBox)
+
+displayStructure(bool internal = false) =>
+    var bullishBar = true
+    var bearishBar = true
+
+    if internalFilterConfluenceInput
+        bullishBar := high - math.max(close, open) > math.min(close, open - low)
+        bearishBar := high - math.max(close, open) < math.min(close, open - low)
+    
+    pivot p_ivot = internal ? internalHigh : swingHigh
+    trend t_rend = internal ? internalTrend : swingTrend
+
+    lineStyle = internal ? line.style_dashed : line.style_solid
+    labelSize = internal ? internalStructureSize : swingStructureSize
+
+    extraCondition = internal ? internalHigh.currentLevel != swingHigh.currentLevel and bullishBar : true
+    bullishColor = styleInput == MONOCHROME ? MONO_BULLISH : internal ? internalBullColorInput : swingBullColorInput
+
+    if ta.crossover(close,p_ivot.currentLevel) and not p_ivot.crossed and extraCondition
+        string tag = t_rend.bias == BEARISH ? CHOCH : BOS
+
+        if internal
+            currentAlerts.internalBullishCHoCH := tag == CHOCH
+            currentAlerts.internalBullishBOS := tag == BOS
+        else
+            currentAlerts.swingBullishCHoCH := tag == CHOCH
+            currentAlerts.swingBullishBOS := tag == BOS
+
+        p_ivot.crossed := true
+        t_rend.bias := BULLISH
+
+        displayCondition = internal ? showInternalsInput and (showInternalBullInput == ALL or (showInternalBullInput == BOS and tag != CHOCH) or (showInternalBullInput == CHOCH and tag == CHOCH)) : showStructureInput and (showSwingBullInput == ALL or (showSwingBullInput == BOS and tag != CHOCH) or (showSwingBullInput == CHOCH and tag == CHOCH))
+
+        if displayCondition
+            drawStructure(p_ivot,tag,bullishColor,lineStyle,label.style_label_down,labelSize)
+
+        if (internal and showInternalOrderBlocksInput) or (not internal and showSwingOrderBlocksInput)
+            storeOrdeBlock(p_ivot,internal,BULLISH)
+
+    p_ivot := internal ? internalLow : swingLow
+    extraCondition := internal ? internalLow.currentLevel != swingLow.currentLevel and bearishBar : true
+    bearishColor = styleInput == MONOCHROME ? MONO_BEARISH : internal ? internalBearColorInput : swingBearColorInput
+
+    if ta.crossunder(close,p_ivot.currentLevel) and not p_ivot.crossed and extraCondition
+        string tag = t_rend.bias == BULLISH ? CHOCH : BOS
+
+        if internal
+            currentAlerts.internalBearishCHoCH := tag == CHOCH
+            currentAlerts.internalBearishBOS := tag == BOS
+        else
+            currentAlerts.swingBearishCHoCH := tag == CHOCH
+            currentAlerts.swingBearishBOS := tag == BOS
+
+        p_ivot.crossed := true
+        t_rend.bias := BEARISH
+
+        displayCondition = internal ? showInternalsInput and (showInternalBearInput == ALL or (showInternalBearInput == BOS and tag != CHOCH) or (showInternalBearInput == CHOCH and tag == CHOCH)) : showStructureInput and (showSwingBearInput == ALL or (showSwingBearInput == BOS and tag != CHOCH) or (showSwingBearInput == CHOCH and tag == CHOCH))
+        
+        if displayCondition
+            drawStructure(p_ivot,tag,bearishColor,lineStyle,label.style_label_up,labelSize)
+
+        if (internal and showInternalOrderBlocksInput) or (not internal and showSwingOrderBlocksInput)
+            storeOrdeBlock(p_ivot,internal,BEARISH)
+
+// Removed SMC FVG functions - using only Liquidity Voids FVG
+
+// Multi-Timeframe Data Fetching
+[htf15mTime, htf15mOpen, htf15mHigh, htf15mLow, htf15mClose] = request.security(syminfo.tickerid, "15", [time, open, high, low, close], lookahead = barmerge.lookahead_on)
+[htf30mTime, htf30mOpen, htf30mHigh, htf30mLow, htf30mClose] = request.security(syminfo.tickerid, "30", [time, open, high, low, close], lookahead = barmerge.lookahead_on)
+[htf1hTime, htf1hOpen, htf1hHigh, htf1hLow, htf1hClose] = request.security(syminfo.tickerid, "60", [time, open, high, low, close], lookahead = barmerge.lookahead_on)
+[htf4hTime, htf4hOpen, htf4hHigh, htf4hLow, htf4hClose] = request.security(syminfo.tickerid, "240", [time, open, high, low, close], lookahead = barmerge.lookahead_on)
+
+// HTF Timeframe Change Detection
+htf15mNewBar = timeframe.change("15")
+htf30mNewBar = timeframe.change("30")
+htf1hNewBar = timeframe.change("60")
+htf4hNewBar = timeframe.change("240")
+
+// HTF FVG Detection Functions
+detectHTF30mFVG() =>
+    if htf30mFVG
+        htf30mLastClose = htf30mClose[1]
+        htf30mLastOpen = htf30mOpen[1]
+        htf30mLastTime = htf30mTime[1]
+        htf30mCurrentHigh = htf30mHigh
+        htf30mCurrentLow = htf30mLow
+        htf30mCurrentTime = htf30mTime
+        htf30mLast2High = htf30mHigh[2]
+        htf30mLast2Low = htf30mLow[2]
+        
+        htf30mBarDeltaPercent = (htf30mLastClose - htf30mLastOpen) / (htf30mLastOpen * 100)
+        htf30mThreshold = ta.cum(math.abs(htf30mNewBar ? htf30mBarDeltaPercent : 0)) / bar_index * 2
+        
+        htf30mBullishFVG = htf30mCurrentLow > htf30mLast2High and htf30mLastClose > htf30mLast2High and htf30mBarDeltaPercent > htf30mThreshold
+        htf30mBearishFVG = htf30mCurrentHigh < htf30mLast2Low and htf30mLastClose < htf30mLast2Low and -htf30mBarDeltaPercent > htf30mThreshold
+        
+        if htf30mBullishFVG
+            htf30mFvgBox = box.new(htf30mLastTime, htf30mCurrentLow, htf30mCurrentTime + 1 * (time-time[1]), htf30mLast2High, xloc = xloc.bar_time, border_color = color.new(#00ff68, 30), bgcolor = color.new(#00ff68, 70), text = '30m FVG', text_size = size.small, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            htf30mFairValueGaps.unshift(fairValueGap.new(htf30mCurrentLow, htf30mLast2High, BULLISH, htf30mFvgBox, htf30mFvgBox))
+            // Limit to maxHTFFVGInput most recent FVGs
+            if htf30mFairValueGaps.size() > maxHTFFVGInput
+                oldFvg = htf30mFairValueGaps.pop()
+                oldFvg.topBox.delete()
+                oldFvg.bottomBox.delete()
+        if htf30mBearishFVG
+            htf30mFvgBox = box.new(htf30mLastTime, htf30mCurrentHigh, htf30mCurrentTime + 1 * (time-time[1]), htf30mLast2Low, xloc = xloc.bar_time, border_color = color.new(#ff0008, 30), bgcolor = color.new(#ff0008, 70), text = '30m FVG', text_size = size.small, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            htf30mFairValueGaps.unshift(fairValueGap.new(htf30mCurrentHigh, htf30mLast2Low, BEARISH, htf30mFvgBox, htf30mFvgBox))
+            // Limit to maxHTFFVGInput most recent FVGs
+            if htf30mFairValueGaps.size() > maxHTFFVGInput
+                oldFvg = htf30mFairValueGaps.pop()
+                oldFvg.topBox.delete()
+                oldFvg.bottomBox.delete()
+
+detectHTF1hFVG() =>
+    if htf1hFVG
+        htf1hLastClose = htf1hClose[1]
+        htf1hLastOpen = htf1hOpen[1]
+        htf1hLastTime = htf1hTime[1]
+        htf1hCurrentHigh = htf1hHigh
+        htf1hCurrentLow = htf1hLow
+        htf1hCurrentTime = htf1hTime
+        htf1hLast2High = htf1hHigh[2]
+        htf1hLast2Low = htf1hLow[2]
+        
+        htf1hBarDeltaPercent = (htf1hLastClose - htf1hLastOpen) / (htf1hLastOpen * 100)
+        htf1hThreshold = ta.cum(math.abs(htf1hNewBar ? htf1hBarDeltaPercent : 0)) / bar_index * 2
+        
+        htf1hBullishFVG = htf1hCurrentLow > htf1hLast2High and htf1hLastClose > htf1hLast2High and htf1hBarDeltaPercent > htf1hThreshold
+        htf1hBearishFVG = htf1hCurrentHigh < htf1hLast2Low and htf1hLastClose < htf1hLast2Low and -htf1hBarDeltaPercent > htf1hThreshold
+        
+        if htf1hBullishFVG
+            htf1hFvgBox = box.new(htf1hLastTime, htf1hCurrentLow, htf1hCurrentTime + 1 * (time-time[1]), htf1hLast2High, xloc = xloc.bar_time, border_color = color.new(#00ff68, 30), bgcolor = color.new(#00ff68, 70), text = '1H FVG', text_size = size.small, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            htf1hFairValueGaps.unshift(fairValueGap.new(htf1hCurrentLow, htf1hLast2High, BULLISH, htf1hFvgBox, htf1hFvgBox))
+            // Limit to maxHTFFVGInput most recent FVGs
+            if htf1hFairValueGaps.size() > maxHTFFVGInput
+                oldFvg = htf1hFairValueGaps.pop()
+                oldFvg.topBox.delete()
+                oldFvg.bottomBox.delete()
+        if htf1hBearishFVG
+            htf1hFvgBox = box.new(htf1hLastTime, htf1hCurrentHigh, htf1hCurrentTime + 1 * (time-time[1]), htf1hLast2Low, xloc = xloc.bar_time, border_color = color.new(#ff0008, 30), bgcolor = color.new(#ff0008, 70), text = '1H FVG', text_size = size.small, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            htf1hFairValueGaps.unshift(fairValueGap.new(htf1hCurrentHigh, htf1hLast2Low, BEARISH, htf1hFvgBox, htf1hFvgBox))
+            // Limit to maxHTFFVGInput most recent FVGs
+            if htf1hFairValueGaps.size() > maxHTFFVGInput
+                oldFvg = htf1hFairValueGaps.pop()
+                oldFvg.topBox.delete()
+                oldFvg.bottomBox.delete()
+
+detectHTF4hFVG() =>
+    if htf4hFVG
+        htf4hLastClose = htf4hClose[1]
+        htf4hLastOpen = htf4hOpen[1]
+        htf4hLastTime = htf4hTime[1]
+        htf4hCurrentHigh = htf4hHigh
+        htf4hCurrentLow = htf4hLow
+        htf4hCurrentTime = htf4hTime
+        htf4hLast2High = htf4hHigh[2]
+        htf4hLast2Low = htf4hLow[2]
+        
+        htf4hBarDeltaPercent = (htf4hLastClose - htf4hLastOpen) / (htf4hLastOpen * 100)
+        htf4hThreshold = ta.cum(math.abs(htf4hNewBar ? htf4hBarDeltaPercent : 0)) / bar_index * 2
+        
+        htf4hBullishFVG = htf4hCurrentLow > htf4hLast2High and htf4hLastClose > htf4hLast2High and htf4hBarDeltaPercent > htf4hThreshold
+        htf4hBearishFVG = htf4hCurrentHigh < htf4hLast2Low and htf4hLastClose < htf4hLast2Low and -htf4hBarDeltaPercent > htf4hThreshold
+        
+        if htf4hBullishFVG
+            htf4hFvgBox = box.new(htf4hLastTime, htf4hCurrentLow, htf4hCurrentTime + 1 * (time-time[1]), htf4hLast2High, xloc = xloc.bar_time, border_color = color.new(#00ff68, 30), bgcolor = color.new(#00ff68, 70), text = '4H FVG', text_size = size.small, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            htf4hFairValueGaps.unshift(fairValueGap.new(htf4hCurrentLow, htf4hLast2High, BULLISH, htf4hFvgBox, htf4hFvgBox))
+            // Limit to maxHTFFVGInput most recent FVGs
+            if htf4hFairValueGaps.size() > maxHTFFVGInput
+                oldFvg = htf4hFairValueGaps.pop()
+                oldFvg.topBox.delete()
+                oldFvg.bottomBox.delete()
+        if htf4hBearishFVG
+            htf4hFvgBox = box.new(htf4hLastTime, htf4hCurrentHigh, htf4hCurrentTime + 1 * (time-time[1]), htf4hLast2Low, xloc = xloc.bar_time, border_color = color.new(#ff0008, 30), bgcolor = color.new(#ff0008, 70), text = '4H FVG', text_size = size.small, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white)
+            htf4hFairValueGaps.unshift(fairValueGap.new(htf4hCurrentHigh, htf4hLast2Low, BEARISH, htf4hFvgBox, htf4hFvgBox))
+            // Limit to maxHTFFVGInput most recent FVGs
+            if htf4hFairValueGaps.size() > maxHTFFVGInput
+                oldFvg = htf4hFairValueGaps.pop()
+                oldFvg.topBox.delete()
+                oldFvg.bottomBox.delete()
+
+// HTF Order Block Detection Functions
+detectHTF15mOB() =>
+    if htf15mOB and htf15mNewBar
+        htf15mStrongBullishMove = htf15mClose > htf15mOpen and (htf15mClose - htf15mOpen) > (htf15mHigh - htf15mLow) * 0.6
+        htf15mStrongBearishMove = htf15mClose < htf15mOpen and (htf15mOpen - htf15mClose) > (htf15mHigh - htf15mLow) * 0.6
+        
+        if htf15mStrongBullishMove
+            htf15mOrderBlocks.unshift(orderBlock.new(htf15mHigh, htf15mLow, htf15mTime, BULLISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf15mOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf15mOrderBlocks.pop()
+        if htf15mStrongBearishMove
+            htf15mOrderBlocks.unshift(orderBlock.new(htf15mHigh, htf15mLow, htf15mTime, BEARISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf15mOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf15mOrderBlocks.pop()
+
+detectHTF30mOB() =>
+    if htf30mOB and htf30mNewBar
+        htf30mStrongBullishMove = htf30mClose > htf30mOpen and (htf30mClose - htf30mOpen) > (htf30mHigh - htf30mLow) * 0.6
+        htf30mStrongBearishMove = htf30mClose < htf30mOpen and (htf30mOpen - htf30mClose) > (htf30mHigh - htf30mLow) * 0.6
+        
+        if htf30mStrongBullishMove
+            htf30mOrderBlocks.unshift(orderBlock.new(htf30mHigh, htf30mLow, htf30mTime, BULLISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf30mOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf30mOrderBlocks.pop()
+        if htf30mStrongBearishMove
+            htf30mOrderBlocks.unshift(orderBlock.new(htf30mHigh, htf30mLow, htf30mTime, BEARISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf30mOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf30mOrderBlocks.pop()
+
+
+detectHTF1hOB() =>
+    if htf1hOB and htf1hNewBar
+        htf1hStrongBullishMove = htf1hClose > htf1hOpen and (htf1hClose - htf1hOpen) > (htf1hHigh - htf1hLow) * 0.6
+        htf1hStrongBearishMove = htf1hClose < htf1hOpen and (htf1hOpen - htf1hClose) > (htf1hHigh - htf1hLow) * 0.6
+        
+        if htf1hStrongBullishMove
+            htf1hOrderBlocks.unshift(orderBlock.new(htf1hHigh, htf1hLow, htf1hTime, BULLISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf1hOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf1hOrderBlocks.pop()
+        if htf1hStrongBearishMove
+            htf1hOrderBlocks.unshift(orderBlock.new(htf1hHigh, htf1hLow, htf1hTime, BEARISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf1hOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf1hOrderBlocks.pop()
+
+detectHTF4hOB() =>
+    if htf4hOB and htf4hNewBar
+        htf4hStrongBullishMove = htf4hClose > htf4hOpen and (htf4hClose - htf4hOpen) > (htf4hHigh - htf4hLow) * 0.6
+        htf4hStrongBearishMove = htf4hClose < htf4hOpen and (htf4hOpen - htf4hClose) > (htf4hHigh - htf4hLow) * 0.6
+        
+        if htf4hStrongBullishMove
+            htf4hOrderBlocks.unshift(orderBlock.new(htf4hHigh, htf4hLow, htf4hTime, BULLISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf4hOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf4hOrderBlocks.pop()
+        if htf4hStrongBearishMove
+            htf4hOrderBlocks.unshift(orderBlock.new(htf4hHigh, htf4hLow, htf4hTime, BEARISH))
+            // Limit to maxOrderBlocksInput most recent Order Blocks
+            if htf4hOrderBlocks.size() > maxOrderBlocksInput
+                oldOb = htf4hOrderBlocks.pop()
+
+// HTF Cleanup Functions
+deleteHTF30mFVG() =>
+    for [index, eachHTF30mFVG] in htf30mFairValueGaps
+        if (low < eachHTF30mFVG.bottom and eachHTF30mFVG.bias == BULLISH) or (high > eachHTF30mFVG.top and eachHTF30mFVG.bias == BEARISH)
+            eachHTF30mFVG.topBox.delete()
+            eachHTF30mFVG.bottomBox.delete()
+            htf30mFairValueGaps.remove(index)
+
+deleteHTF1hFVG() =>
+    for [index, eachHTF1hFVG] in htf1hFairValueGaps
+        if (low < eachHTF1hFVG.bottom and eachHTF1hFVG.bias == BULLISH) or (high > eachHTF1hFVG.top and eachHTF1hFVG.bias == BEARISH)
+            eachHTF1hFVG.topBox.delete()
+            eachHTF1hFVG.bottomBox.delete()
+            htf1hFairValueGaps.remove(index)
+
+deleteHTF4hFVG() =>
+    for [index, eachHTF4hFVG] in htf4hFairValueGaps
+        if (low < eachHTF4hFVG.bottom and eachHTF4hFVG.bias == BULLISH) or (high > eachHTF4hFVG.top and eachHTF4hFVG.bias == BEARISH)
+            eachHTF4hFVG.topBox.delete()
+            eachHTF4hFVG.bottomBox.delete()
+            htf4hFairValueGaps.remove(index)
+
+deleteHTF15mOB() =>
+    for [index, eachHTF15mOB] in htf15mOrderBlocks
+        if (close > eachHTF15mOB.barHigh and eachHTF15mOB.bias == BEARISH) or (close < eachHTF15mOB.barLow and eachHTF15mOB.bias == BULLISH)
+            htf15mOrderBlocks.remove(index)
+
+deleteHTF30mOB() =>
+    for [index, eachHTF30mOB] in htf30mOrderBlocks
+        if (close > eachHTF30mOB.barHigh and eachHTF30mOB.bias == BEARISH) or (close < eachHTF30mOB.barLow and eachHTF30mOB.bias == BULLISH)
+            htf30mOrderBlocks.remove(index)
+
+deleteHTF1hOB() =>
+    for [index, eachHTF1hOB] in htf1hOrderBlocks
+        if (close > eachHTF1hOB.barHigh and eachHTF1hOB.bias == BEARISH) or (close < eachHTF1hOB.barLow and eachHTF1hOB.bias == BULLISH)
+            htf1hOrderBlocks.remove(index)
+
+deleteHTF4hOB() =>
+    for [index, eachHTF4hOB] in htf4hOrderBlocks
+        if (close > eachHTF4hOB.barHigh and eachHTF4hOB.bias == BEARISH) or (close < eachHTF4hOB.barLow and eachHTF4hOB.bias == BULLISH)
+            htf4hOrderBlocks.remove(index)
+
+getStyle(string style) =>
+    switch style
+        SOLID => line.style_solid
+        DASHED => line.style_dashed
+        DOTTED => line.style_dotted
+
+drawLevels(string timeframe, bool sameTimeframe, string style, color levelColor) =>
+    [topLevel, bottomLevel, leftTime, rightTime] = request.security(syminfo.tickerid, timeframe, [high[1], low[1], time[1], time],lookahead = barmerge.lookahead_on)
+
+    float parsedTop = sameTimeframe ? high : topLevel
+    float parsedBottom = sameTimeframe ? low : bottomLevel
+    int parsedLeftTime = sameTimeframe ? time : leftTime
+    int parsedRightTime = sameTimeframe ? time : rightTime
+    int parsedTopTime = time
+    int parsedBottomTime = time
+
+    if not sameTimeframe
+        int leftIndex = times.binary_search_rightmost(parsedLeftTime)
+        int rightIndex = times.binary_search_rightmost(parsedRightTime)
+        array<int> timeArray = times.slice(leftIndex,rightIndex)
+        array<float> topArray = highs.slice(leftIndex,rightIndex)
+        array<float> bottomArray = lows.slice(leftIndex,rightIndex)
+        parsedTopTime := timeArray.size() > 0 ? timeArray.get(topArray.indexof(topArray.max())) : initialTime
+        parsedBottomTime := timeArray.size() > 0 ? timeArray.get(bottomArray.indexof(bottomArray.min())) : initialTime
+
+    var line topLine = line.new(na, na, na, na, xloc = xloc.bar_time, color = levelColor, style = getStyle(style))
+    var line bottomLine = line.new(na, na, na, na, xloc = xloc.bar_time, color = levelColor, style = getStyle(style))
+    var label topLabel = label.new(na, na, xloc = xloc.bar_time, text = str.format('P{0}H',timeframe), color=color(na), textcolor = levelColor, size = size.small, style = label.style_label_left)
+    var label bottomLabel = label.new(na, na, xloc = xloc.bar_time, text = str.format('P{0}L',timeframe), color=color(na), textcolor = levelColor, size = size.small, style = label.style_label_left)
+
+    topLine.set_first_point(chart.point.new(parsedTopTime,na,parsedTop))
+    topLine.set_second_point(chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedTop))
+    topLabel.set_point(chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedTop))
+
+    bottomLine.set_first_point(chart.point.new(parsedBottomTime,na,parsedBottom))
+    bottomLine.set_second_point(chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedBottom))
+    bottomLabel.set_point(chart.point.new(last_bar_time + 20 * (time-time[1]),na,parsedBottom))
+
+higherTimeframe(string timeframe) => timeframe.in_seconds() > timeframe.in_seconds(timeframe)
+
+updateTrailingExtremes() =>
+    trailing.top := math.max(high,trailing.top)
+    trailing.lastTopTime := trailing.top == high ? time : trailing.lastTopTime
+    trailing.bottom := math.min(low,trailing.bottom)
+    trailing.lastBottomTime := trailing.bottom == low ? time : trailing.lastBottomTime
+
+drawHighLowSwings() =>
+    var line topLine = line.new(na, na, na, na, color = swingBearishColor, xloc = xloc.bar_time)
+    var line bottomLine = line.new(na, na, na, na, color = swingBullishColor, xloc = xloc.bar_time)
+    var label topLabel = label.new(na, na, color=color(na), textcolor = swingBearishColor, xloc = xloc.bar_time, style = label.style_label_down, size = size.tiny)
+    var label bottomLabel = label.new(na, na, color=color(na), textcolor = swingBullishColor, xloc = xloc.bar_time, style = label.style_label_up, size = size.tiny)
+
+    rightTimeBar = last_bar_time + 20 * (time - time[1])
+
+    topLine.set_first_point(chart.point.new(trailing.lastTopTime, na, trailing.top))
+    topLine.set_second_point(chart.point.new(rightTimeBar, na, trailing.top))
+    topLabel.set_point(chart.point.new(rightTimeBar, na, trailing.top))
+    topLabel.set_text(swingTrend.bias == BEARISH ? 'Strong High' : 'Weak High')
+
+    bottomLine.set_first_point(chart.point.new(trailing.lastBottomTime, na, trailing.bottom))
+    bottomLine.set_second_point(chart.point.new(rightTimeBar, na, trailing.bottom))
+    bottomLabel.set_point(chart.point.new(rightTimeBar, na, trailing.bottom))
+    bottomLabel.set_text(swingTrend.bias == BULLISH ? 'Strong Low' : 'Weak Low')
+
+drawZone(float labelLevel, int labelIndex, float top, float bottom, string tag, color zoneColor, string style) =>
+    var label l_abel = label.new(na,na,text = tag, color=color(na),textcolor = zoneColor, style = style, size = size.small)
+    var box b_ox = box.new(na,na,na,na,bgcolor = color.new(zoneColor,80),border_color = color(na), xloc = xloc.bar_time)
+
+    b_ox.set_top_left_point(chart.point.new(trailing.barTime,na,top))
+    b_ox.set_bottom_right_point(chart.point.new(last_bar_time,na,bottom))
+    l_abel.set_point(chart.point.new(na,labelIndex,labelLevel))
+
+drawPremiumDiscountZones() =>
+    drawZone(trailing.top, math.round(0.5*(trailing.barIndex + last_bar_index)), trailing.top, 0.95*trailing.top + 0.05*trailing.bottom, 'Premium', premiumZoneColor, label.style_label_down)
+    equilibriumLevel = math.avg(trailing.top, trailing.bottom)
+    drawZone(equilibriumLevel, last_bar_index, 0.525*trailing.top + 0.475*trailing.bottom, 0.525*trailing.bottom + 0.475*trailing.top, 'Equilibrium', equilibriumZoneColorInput, label.style_label_left)
+    drawZone(trailing.bottom, math.round(0.5*(trailing.barIndex + last_bar_index)), 0.95*trailing.bottom + 0.05*trailing.top, trailing.bottom, 'Discount', discountZoneColor, label.style_label_up)
+
+// Liquidity Voids Functions
+drawLiquidityVoids() =>
+    per = lqMode == 'Present' ? last_bar_index - b.i <= lqBack : true
+    atr = ta.atr(144) * lqTH
+
+    if per
+        bull = (b.l - b.h[2]) > atr and b.l > b.h[2] and b.c[1] > b.h[2]
+
+        if bull
+            l = 13
+            if bull[1]
+                st = math.abs(b.l - b.l[1]) / l
+                for i = 0 to l - 1
+                    array.push(lqV, box.new(b.i - 2, b.l[1] + (i + 1) * st, b.i, b.l[1] + i * st, na, bgcolor = lqBC))
+            else
+                st = math.abs(b.l - b.h[2]) / l
+                for i = 0 to l - 1
+                    if lqTX and i == 0
+                        // Create temporary FVG object to get HTF label
+                        tempFVG = fairValueGap.new(b.l, b.h[2], BULLISH, na, na)
+                        fvgLabel = getFairValueGapLabel(tempFVG)
+                        array.push(lqV, box.new(b.i - 2, b.h[2] + (i + 1) * st, b.i, b.h[2] + i * st, na, text = fvgLabel, text_size = size.normal, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white, bgcolor = lqBC))
+                    else
+                        array.push(lqV, box.new(b.i - 2, b.h[2] + (i + 1) * st, b.i, b.h[2] + i * st, na, bgcolor = lqBC))
+            
+
+        bear = (b.l[2] - b.h) > atr and b.h < b.l[2] and b.c[1] < b.l[2]
+
+        if bear
+            l = 13
+            if bear[1]
+                st = math.abs(b.h[1] - b.h) / l
+                for i = 0 to l - 1
+                    array.push(lqV, box.new(b.i - 2, b.h + (i + 1) * st, b.i, b.h + i * st, na, bgcolor = lqSC))
+            else
+                st = math.abs(b.l[2] - b.h) / l
+                for i = 0 to l - 1
+                    if lqTX and i == l - 1
+                        // Create temporary FVG object to get HTF label
+                        tempFVG = fairValueGap.new(b.l[2], b.h, BEARISH, na, na)
+                        fvgLabel = getFairValueGapLabel(tempFVG)
+                        array.push(lqV, box.new(b.i - 2, b.h + (i + 1) * st, b.i, b.h + i * st, na, text = fvgLabel, text_size = size.normal, text_halign = text.align_center, text_valign = text.align_center, text_color = color.white, bgcolor = lqSC))
+                    else
+                        array.push(lqV, box.new(b.i - 2, b.h + (i + 1) * st, b.i, b.h + i * st, na, bgcolor = lqSC))
+            
+
+manageLiquidityVoids() =>
+    if lqV.size() > 0
+        qt = lqV.size()
+        for bn = qt - 1 to 0
+            if bn < lqV.size()
+                cb = lqV.get(bn)
+                tBX = cb.get_top()
+                bBX = cb.get_bottom()
+                if b.h > bBX and b.l < tBX
+                    if lqVF
+                        cb.set_bgcolor(lqFC)
+                        // Remove FVG text when filled
+                        cb.set_text('')
+                    else
+                        cb.delete()
+                    lqV.remove(bn)
+                else
+                    cb.set_right(b.i + 1)
+                    if b.i - cb.get_left() > 21
+                        cb.set_text_color(chart.fg_color)
+
+        // Limit to 3 most recent FVG groups (39 boxes = 3 groups × 13 boxes each)
+        if lqV.size() > 39
+            // Remove oldest complete groups (13 boxes each)
+            while lqV.size() > 39
+                oldBox = lqV.shift()
+                oldBox.delete()
+
+        
+
+//---------------------------------------------------------------------------------------------------------------------}
+//EXECUTION
+//---------------------------------------------------------------------------------------------------------------------{
+parsedOpen = showTrendInput ? open : na
+candleColor = internalTrend.bias == BULLISH ? swingBullishColor : swingBearishColor
+plotcandle(parsedOpen,high,low,close,color = candleColor, wickcolor = candleColor, bordercolor = candleColor)
+
+if showHighLowSwingsInput or showPremiumDiscountZonesInput
+    updateTrailingExtremes()
+    if showHighLowSwingsInput
+        drawHighLowSwings()
+    if showPremiumDiscountZonesInput
+        drawPremiumDiscountZones()
+
+getCurrentStructure(swingsLengthInput,false)
+getCurrentStructure(5,false,true)
+
+if showEqualHighsLowsInput
+    getCurrentStructure(equalHighsLowsLengthInput,true)
+
+if showInternalsInput or showInternalOrderBlocksInput or showTrendInput
+    displayStructure(true)
+
+if showStructureInput or showSwingOrderBlocksInput or showHighLowSwingsInput
+    displayStructure()
+
+if showInternalOrderBlocksInput
+    deleteOrderBlocks(true)
+
+if showSwingOrderBlocksInput
+    deleteOrderBlocks()
+
+// Removed SMC FVG execution - using only Liquidity Voids FVG
+
+// Higher Timeframe cleanup - run on every bar
+if showHTFFVGInput
+    deleteHTF30mFVG()
+    deleteHTF1hFVG()
+    deleteHTF4hFVG()
+
+if showHTFOBInput
+    deleteHTF15mOB()
+    deleteHTF30mOB()
+    deleteHTF1hOB()
+    deleteHTF4hOB()
+
+// Higher Timeframe detection - run on every bar
+if showHTFFVGInput
+    detectHTF30mFVG()
+    detectHTF1hFVG()
+    detectHTF4hFVG()
+
+if showHTFOBInput
+    detectHTF15mOB()
+    detectHTF30mOB()
+    detectHTF1hOB()
+    detectHTF4hOB()
+
+// Liquidity Voids execution
+drawLiquidityVoids()
+manageLiquidityVoids()
+
+lastBarIndex := currentBarIndex
+currentBarIndex := bar_index
+newBar = currentBarIndex != lastBarIndex
+
+// Draw Order Blocks on every bar for proper display
+if showInternalOrderBlocksInput
+    drawOrderBlocks(true)
+if showSwingOrderBlocksInput
+    drawOrderBlocks()
+
+
+if barstate.islastconfirmedhistory or (barstate.isrealtime and newBar)
+    if showDailyLevelsInput and not higherTimeframe('D')
+        drawLevels('D',timeframe.isdaily,dailyLevelsStyleInput,dailyLevelsColorInput)
+    if showWeeklyLevelsInput and not higherTimeframe('W')
+        drawLevels('W',timeframe.isweekly,weeklyLevelsStyleInput,weeklyLevelsColorInput)
+    if showMonthlyLevelsInput and not higherTimeframe('M')
+        drawLevels('M',timeframe.ismonthly,monthlyLevelsStyleInput,monthlyLevelsColorInput)
+
+//---------------------------------------------------------------------------------------------------------------------}
+//ALERTS
+//---------------------------------------------------------------------------------------------------------------------{
+alertcondition(currentAlerts.internalBullishBOS, 'Internal Bullish BOS', 'Internal Bullish BOS formed')
+alertcondition(currentAlerts.internalBullishCHoCH, 'Internal Bullish CHoCH', 'Internal Bullish CHoCH formed')
+alertcondition(currentAlerts.internalBearishBOS, 'Internal Bearish BOS', 'Internal Bearish BOS formed')
+alertcondition(currentAlerts.internalBearishCHoCH, 'Internal Bearish CHoCH', 'Internal Bearish CHoCH formed')
+alertcondition(currentAlerts.swingBullishBOS, 'Bullish BOS', 'Bullish BOS formed')
+alertcondition(currentAlerts.swingBullishCHoCH, 'Bullish CHoCH', 'Bullish CHoCH formed')
+alertcondition(currentAlerts.swingBearishBOS, 'Bearish BOS', 'Bearish BOS formed')
+alertcondition(currentAlerts.swingBearishCHoCH, 'Bearish CHoCH', 'Bearish CHoCH formed')
+alertcondition(currentAlerts.internalBullishOrderBlock, 'Bullish Internal OB Breakout', 'Price broke bullish internal OB')
+alertcondition(currentAlerts.internalBearishOrderBlock, 'Bearish Internal OB Breakout', 'Price broke bearish internal OB')
+alertcondition(currentAlerts.swingBullishOrderBlock, 'Bullish Swing OB Breakout', 'Price broke bullish swing OB')
+alertcondition(currentAlerts.swingBearishOrderBlock, 'Bearish Swing OB Breakout', 'Price broke bearish swing OB')
+alertcondition(currentAlerts.equalHighs, 'Equal Highs', 'Equal highs detected')
+alertcondition(currentAlerts.equalLows, 'Equal Lows', 'Equal lows detected')
+// Removed SMC FVG alerts - using only Liquidity Voids FVG

@@ -1,0 +1,26 @@
+{
+  "note": "Drive contains only 1m (minute) files. 5m/15m/1D will be resampled locally.",
+  "files": [
+    {"symbol":"BTCUSDT","year":2020,"tf":"1m","file_id":"1t05vPI3mZt1n0A5WNU5t0N_XI-jra89c","name":"BTCUSDT_2020_minute.Last.txt"},
+    {"symbol":"BTCUSDT","year":2021,"tf":"1m","file_id":"1nRK96QEHPy-1QRqd0lAcRDdqExME3WZX","name":"BTCUSDT_2021_minute.Last.txt"},
+    {"symbol":"BTCUSDT","year":2022,"tf":"1m","file_id":"1CNZsDweI0oMERfsXg_8vs51sBoiQzK3c","name":"BTCUSDT_2022_minute.Last.txt"},
+    {"symbol":"BTCUSDT","year":2023,"tf":"1m","file_id":"1WUmiigDHppoVlheGR5tEgSOtuhHn8ZN1","name":"BTCUSDT_2023_minute.Last.txt"},
+    {"symbol":"BTCUSDT","year":2024,"tf":"1m","file_id":"1tuWa8UzvgDCB4PLC1Z_hX9L0GGLcC3N2","name":"BTCUSDT_2024_minute.Last.txt"},
+    {"symbol":"BTCUSDT","year":2025,"tf":"1m","file_id":"10iac6EkxlXUyM7t3GRDo4HKAhon-hW8w","name":"BTCUSDT_2025_minute.Last.txt"},
+    {"symbol":"ETHUSDT","year":2020,"tf":"1m","file_id":"12Y8w7LzYifqYaV5bSd57AX8arZpgQQ6o","name":"ETHUSDT_2020_minute.Last.txt"},
+    {"symbol":"ETHUSDT","year":2021,"tf":"1m","file_id":"1YCb2pXszpAE3NAULTXsyUH8jf7t1p-xF","name":"ETHUSDT_2021_minute.Last.txt"},
+    {"symbol":"ETHUSDT","year":2022,"tf":"1m","file_id":"1AlF7Z1RU0nb3_FyeSR1jSVtY6vnoRApx","name":"ETHUSDT_2022_minute.Last.txt"},
+    {"symbol":"ETHUSDT","year":2023,"tf":"1m","file_id":"1Jd8ycmyrjrYzAY8N84v9K1V3WN834mem","name":"ETHUSDT_2023_minute.Last.txt"},
+    {"symbol":"ETHUSDT","year":2024,"tf":"1m","file_id":"1cEhd-LcdkpEN1AOd-h2uNBZJwzmhYSY0","name":"ETHUSDT_2024_minute.Last.txt"},
+    {"symbol":"ETHUSDT","year":2025,"tf":"1m","file_id":"1PxAENrA2cszy1-rN7x7w8TlDU7xxjNPL","name":"ETHUSDT_2025_minute.Last.txt"},
+    {"symbol":"SOLUSDT","year":2023,"tf":"1m","file_id":"1pUYaT7LrQKdKkVU0cQWOGrUEcRG2ptFt","name":"SOLUSDT_2023_minute.Last.txt"},
+    {"symbol":"SOLUSDT","year":2024,"tf":"1m","file_id":"1XL22553hZnpjrmO3Vn1c8sfrgkWBq0gr","name":"SOLUSDT_2024_minute.Last.txt"},
+    {"symbol":"SOLUSDT","year":2025,"tf":"1m","file_id":"1bVje4CW21dgfB_JbhKlkrSQpplxX86c7","name":"SOLUSDT_2025_minute.Last.txt"},
+    {"symbol":"XRPUSDT","year":2020,"tf":"1m","file_id":"1fzLzgOA6nS6Cc4hS0E_jQKIyPDy8PR1B","name":"XRPUSDT_2020_minute.Last.txt"},
+    {"symbol":"XRPUSDT","year":2021,"tf":"1m","file_id":"1cxknP4V8FeqZjG6Re8376dt71SewPWnJ","name":"XRPUSDT_2021_minute.Last.txt"},
+    {"symbol":"XRPUSDT","year":2022,"tf":"1m","file_id":"15yfiWjT2HkDHFiW-sCYixLOcaS_vCprh","name":"XRPUSDT_2022_minute.Last.txt"},
+    {"symbol":"XRPUSDT","year":2023,"tf":"1m","file_id":"1BTbpwad28RYjdSVtfcAJsFr4_5FklhXC","name":"XRPUSDT_2023_minute.Last.txt"},
+    {"symbol":"XRPUSDT","year":2024,"tf":"1m","file_id":"1Mv7pkrbwPuOvrJdCU02lGK3CpTCcRhJa","name":"XRPUSDT_2024_minute.Last.txt"},
+    {"symbol":"XRPUSDT","year":2025,"tf":"1m","file_id":"1QZXkEFpf_XDSoARY_X-4it6TOvnjv1rL","name":"XRPUSDT_2025_minute.Last.txt"}
+  ]
+}

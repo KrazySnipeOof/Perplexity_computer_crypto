@@ -1,0 +1,34 @@
+//@version=3
+// name: Swing Points
+// author: andrewmacdonald971
+
+study("Swing Points", overlay=true)
+
+// based on William's Fractal indicator
+
+n = 2
+up = ((high[n+2]  < high[n]) and (high[n+1]  < high[n]) and (high[n-1] < high[n]) and (high[n-2] < high[n]))
+         or ((high[n+3]  < high[n]) and (high[n+2]  < high[n]) and (high[n+1] == high[n]) and (high[n-1] < high[n]) and (high[n-2] < high[n]))
+         or ((high[n+4]  < high[n]) and (high[n+3]  < high[n]) and (high[n+2] == high[n]) and (high[n+1] <= high[n]) and (high[n-1] < high[n]) and (high[n-2] < high[n]))
+         or ((high[n+5] < high[n]) and (high[n+4]  < high[n]) and (high[n+3] == high[n]) and (high[n+2] == high[n]) and (high[n+1] <= high[n]) and (high[n-1] < high[n]) and (high[n-2] < high[n]))
+         or ((high[n+6] < high[n]) and (high[n+5] < high[n]) and (high[n+4] == high[n]) and (high[n+3] <= high[n]) and (high[n+2] == high[n]) and (high[n+1] <= high[n]) and (high[n-1] < high[n]) and (high[n-2] < high[n]))
+
+down = ((low[n+2]  > low[n]) and (low[n+1]  > low[n]) and (low[n-1] > low[n]) and (low[n-2] > low[n]))
+         or ((low[n+3]  > low[n]) and (low[n+2]  > low[n]) and (low[n+1] == low[n]) and (low[n-1] > low[n]) and (low[n-2] > low[n]))
+         or ((low[n+4]  > low[n]) and (low[n+3]  > low[n]) and (low[n+2] == low[n]) and (low[n+1] >= low[n]) and (low[n-1] > low[n]) and (low[n-2] > low[n]))
+         or ((low[n+5] > low[n]) and (low[n+4]  > low[n]) and (low[n+3] == low[n]) and (low[n+2] == low[n]) and (low[n+1] >= low[n]) and (low[n-1] > low[n]) and (low[n-2] > low[n]))
+         or ((low[n+6] > low[n]) and (low[n+5] > low[n]) and (low[n+4] == low[n]) and (low[n+3] >= low[n]) and (low[n+2] == low[n]) and (low[n+1] >= low[n]) and (low[n-1] > low[n]) and (low[n-2] > low[n]))
+
+LH = up and high[n] < valuewhen(up, high[n], 1)
+HH = up and high[n] > valuewhen(up, high[n], 1)
+EH = up and high[n] == valuewhen(up, high[n], 1)
+LL = down and low[n] < valuewhen(down, low[n], 1)
+HL = down and low[n] > valuewhen(down, low[n], 1)
+EL = down and low[n] == valuewhen(down, low[n], 1)
+
+plotshape(LH, style=shape.labeldown, text='LH', location=location.abovebar, offset=-2, color=red,textcolor=white, transp=0)
+plotshape(HH, style=shape.labeldown, text='HH', location=location.abovebar, offset=-2, color=green,textcolor=white, transp=0)
+plotshape(EH, style=shape.labeldown, text='EH', location=location.abovebar, offset=-2, color=gray,textcolor=white, transp=0)
+plotshape(LL, style=shape.labelup, text='LL', location=location.belowbar, offset=-2, color=red,textcolor=white, transp=0)
+plotshape(HL, style=shape.labelup, text='HL', location=location.belowbar, offset=-2, color=green,textcolor=white, transp=0)
+plotshape(EL, style=shape.labelup, text='EL', location=location.belowbar, offset=-2, color=gray,textcolor=white, transp=0)
